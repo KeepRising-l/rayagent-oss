@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id":"intro","type":"markdown","text":"## 一条回答，多种表达\n\n**这是可复现的测试样例，所有数字均为教学假设。**\n\n> 先理解数据，再观察交互。\n\n| 格式 | 状态 |\n| --- | --- |\n| Markdown 与引用 | 保留 |\n\n```java\nCompletableFuture.allOf(vector, bm25).join();\n```\n\n- 支持键盘操作\n- 下方图片为本地示例素材"},
+    {"id":"graph","type":"diagram","title":"知识库双路召回","nodes":[{"id":"q","label":"用户问题 + 文档范围"},{"id":"v","label":"向量检索"},{"id":"k","label":"BM25 检索"},{"id":"r","label":"RRF 融合"},{"id":"a","label":"模型生成答案与引用"}],"edges":[{"from":"q","to":"v"},{"from":"q","to":"k"},{"from":"v","to":"r"},{"from":"k","to":"r"},{"from":"r","to":"a"}]},
+    {"id":"picture","type":"image","url":"http://127.0.0.1:5173/scripts/fixtures/landscape.svg","alt":"本地测试素材：山野"},
+    {"id":"gallery","type":"image_gallery","images":[{"url":"http://127.0.0.1:5173/scripts/fixtures/landscape.svg","alt":"示例图一：山野"},{"url":"http://127.0.0.1:5173/scripts/fixtures/night.svg","alt":"示例图二：夜色"}]},
+    {"id":"link","type":"link_card","title":"Vue 官方文档（测试链接）","description":"链接卡片仅展示明确提供的数据，示例不代表搜索或模型实时结果。","url":"https://vuejs.org/"},
+    {"id":"progress","type":"progress","label":"学习进度示例","value":65,"basis":"estimate","description":"主观估计，非真实测量。"},
+    {"id":"quiz","type":"quiz","question":"向量检索 2 秒，BM25 检索 3 秒，同时执行总共约多久？","options":[{"id":"a","label":"约 5 秒：所有操作依次等待"},{"id":"b","label":"约 3 秒：等待较慢的一路"},{"id":"c","label":"约 2 秒：只等待较快的一路"}]},
+    {"id":"time","type":"timeline","title":"顺序与并行对比","basis":"estimate","phases":[{"label":"向量","durationMs":2000},{"label":"BM25","durationMs":3000}]},
+    {"id":"array","type":"slider_demo","label":"拖动滑块观察数组","min":0,"max":5,"step":1,"value":1,"operation":"multiply","values":[2,4,6,8]},
+    {"id":"html","type":"html_preview","title":"隔离交互示例","html":"<style>body{font-family:system-ui;background:#14121a;color:white;display:grid;place-content:center;text-align:center;height:90vh}button{font-size:40px;background:none;border:0;cursor:pointer}p{font-size:14px}</style><h1>内嵌交互</h1><button id='heart' aria-label='点击爱心'>❤️</button><p id='count'>点击次数：0</p><p id='isolation'>正在检测隔离…</p><script>let n=0;heart.onclick=()=>count.textContent='点击次数：'+(++n);try{parent.document.body;isolation.textContent='隔离失败'}catch(e){isolation.textContent='已隔离：无法访问父页面'};fetch('https://example.com/probe').then(()=>isolation.textContent+='；网络意外可用').catch(()=>isolation.textContent+='；外部连接被阻止')</script>"}
+  ]
+}

@@ -1,0 +1,2 @@
+# Keep evaluation dataset JSON files byte-identical across OSes for SHA-256 manifest checks
+eval/rag/**/*.json -text

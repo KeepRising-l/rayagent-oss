@@ -1,0 +1,15 @@
+{
+  "version": "repo-docs-v1",
+  "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+  "corpusKind": "existing-repository-document-excerpts",
+  "questionOrigin": "assistant-authored-evidence-labeled",
+  "splits": [
+    "dev",
+    "holdout"
+  ],
+  "topK": 5,
+  "candidateK": 12,
+  "limitation": "Small curated dataset; holdout not used for implementation tuning. Historical document excerpts define evidence, not current feature status.",
+  "corpusSha256": "06503b42a95943b9cbd99d0213eb1e081e6bc74ee018f098e6068c7504ecabe1",
+  "casesSha256": "93943a6cbe0ed930d2558cf7beb6a4c08bfa8ada6059cbb70f482579f7ddbcb6"
+}

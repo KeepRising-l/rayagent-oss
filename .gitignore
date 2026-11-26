@@ -1,0 +1,88 @@
+# Java / Maven 构建产物
+target/
+*.class
+*.jar
+*.war
+*.log
+hs_err_pid*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Node（前端工程）
+node_modules/
+dist/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 工作流留档/临时
+*.bak
+*.bak-*
+*.bak2-*
+__pycache__/
+*.py[cod]
+.firecrawl/
+.git-rewrite/
+.yanagent/
+.tmp/
+output/
+docs/screenshots/*-after-*.png
+
+# 密钥/本地配置不入库（样例除外）
+*.env
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# 本地密钥覆盖（真实密钥只放这些文件 / 环境变量）
+application-local.yml
+**/application-local.yml
+!**/application-local.yml.template
+scripts/env.local.ps1
+config/env.local.ps1
+**/secrets*.yml
+**/secrets*.properties
+local-config/
+
+# 服务器真实连接信息/口令（本地留档，勿入库；仓库内用 REDACTED_* 占位）
+deploy/SERVER.local.md
+deploy/*.local.md
+**/*.local.md
+
+# 回归报告输出（临时）
+**/regression-report-*.txt
+
+# WorkBuddy 工作区数据（记忆/临时脚本/截图）
+.workbuddy/
+
+# WorkBuddy(新版) 记忆目录 —— 内含数据库口令等明文，绝不入库
+.workbuddy-ai/
+
+# Claude Code 本地配置与技能（含课程样例文档，属个人工具，不入库）
+.claude/
+
+# 本地浏览器/自动化工具缓存
+.playwright-cli/
+
+# 前端依赖与构建中间产物（node_modules 68MB，不入库；dist 由 deploy-static.ps1 回灌 static/）
+ray-agent-fronted/node_modules/
+ray-agent-fronted/dist/
+
+# 移动端 APK 本机打包脚本（依赖本机 SDK/JDK/Gradle，不入库）
+scripts/build-apk.ps1
+
+# 持久化的用户上传源文件
+/data/kb-sources/
+/data/chat-attachments/
+/data/assistant-avatars/
+/data/user-avatars/
+/data/persona-memory/

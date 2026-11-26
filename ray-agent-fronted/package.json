@@ -1,0 +1,30 @@
+{
+  "name": "ray-agent-fronted",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test scripts/rich-answer.test.mjs scripts/content-blocks.test.mjs scripts/chat-performance.test.mjs scripts/chat-experience.test.mjs scripts/admin-workspace.test.mjs",
+    "benchmark:chat": "node scripts/benchmark-chat-render.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "build:sync": "vite build && node scripts/sync-static.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.2",
+    "@capacitor/core": "^6.2.2",
+    "axios": "^1.20.0",
+    "force-graph": "^1.52.0",
+    "highlight.js": "^11.12.0",
+    "marked": "^18.0.14",
+    "pinia": "^4.0.3",
+    "vue": "^3.5.42",
+    "vue-router": "^5.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.2",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "vite": "^8.3.0"
+  }
+}

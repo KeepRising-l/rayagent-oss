@@ -1,0 +1,134 @@
+[
+  {
+    "id": 1,
+    "title": "Agent 调用顺序",
+    "sourcePath": "docs/Agent内核重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 24,
+    "endLine": 38,
+    "sourceSha256": "5b2fa223fb209ed878c5933173c9f6cb15e06924a81085fff488355cc201c227",
+    "textSha256": "453944c645e37ccf81c059f72c159613c3ab5753c9ff6cde9da437d16f30816f",
+    "text": "新的主调用顺序：\n\n```text\nsend\n  → runTurn：接收执行结果或异常并完成 Future\n    → turn：步数与续写循环\n      → step：准备模型配置和历史窗口\n        → ModelPort.stream → ModelStreamCall\n        → 记录 assistant 消息\n        → executeTools → ToolRegistry → Tool.execute\n        → 记录 tool 结果 → ToolsCompleted\n      → 下一步模型调用或结束\n```\n\n移除了仅转发调用的 kick()，取消标记不再在任务开始时重置。历史窗口算法移到 AgentHistory，流式回调和等待移到 ModelStreamCall；不再把整段 Subscriber 嵌入循环类中。"
+  },
+  {
+    "id": 2,
+    "title": "Agent 生命周期",
+    "sourcePath": "docs/Agent内核重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 55,
+    "endLine": 62,
+    "sourceSha256": "5b2fa223fb209ed878c5933173c9f6cb15e06924a81085fff488355cc201c227",
+    "textSha256": "57a85eecabd49dbc12a94adb4338b684210eb94f527fc63efbe83678e31d399c",
+    "text": "生命周期约定：\n\n- 正常完成后，同一实例可继续顺序发送，保留该实例的消息历史。\n- cancel 是该实例的停止标记；取消后需要新实例，不再自动复位重启。\n- close 取消当前执行并清空历史，关闭后不能再次 send。\n- 取消 send 返回的 Future，也会向当前模型订阅传播取消。\n- 排队任务的 Future 在任务得到调度后完成；取消会阻止它启动模型请求，不把排队任务持久化。\n- 外部同步工具已经进入 execute 后，当前接口无法强制终止工具内部工作；返回后不再发起下一步或回填关闭后的历史。"
+  },
+  {
+    "id": 3,
+    "title": "AgentHistory 消息窗口",
+    "sourcePath": "docs/Agent内核重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 64,
+    "endLine": 66,
+    "sourceSha256": "5b2fa223fb209ed878c5933173c9f6cb15e06924a81085fff488355cc201c227",
+    "textSha256": "4dcc0206729ee5578a856671414a27c0784c5bd071aaad8172b4f8471dafb03f",
+    "text": "## 历史与上下文的实际范围\n\nAgentHistory 使用加锁的 ArrayList 管理当前实例消息，替代每次写入复制数组的 CopyOnWriteArrayList。生成模型输入时默认选择最近 20 条；起点落在 tool 结果中时向前回退，保留对应 assistant 工具调用，因此可能超过 20 条。"
+  },
+  {
+    "id": 4,
+    "title": "RRF 检索参数",
+    "sourcePath": "docs/RAG与RabbitMQ重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 23,
+    "endLine": 26,
+    "sourceSha256": "4eed60ce1668965966c845cfc71683f0abae3b9b618cf6ef7e7f57c0343dffcc",
+    "textSha256": "b285a647f925e7b95cc48467c43dc0873b58456125c91277ee82d7cdd07662b2",
+    "text": "- 两路各召回 12 条，RRF 融合后取 5 条；向量一路默认最低相似度为 0.45。\n- RRF 的分数是各路排名贡献之和，当前平滑参数为 60，不把 BM25 原始分数直接加到余弦相似度上。\n- 两路均传入相同的 userId 与范围约束；任一路异常时沿用另一条路径的结果。\n- 两路都没有结果时直接返回未命中提示，保留前端「全库再搜 / 转智能问答」操作，不额外检索低分卡片。"
+  },
+  {
+    "id": 5,
+    "title": "文档处理与切块",
+    "sourcePath": "docs/RAG与RabbitMQ重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 55,
+    "endLine": 66,
+    "sourceSha256": "4eed60ce1668965966c845cfc71683f0abae3b9b618cf6ef7e7f57c0343dffcc",
+    "textSha256": "993b9381b13c6a4b2c31ea6cae7778bc006e26355f8d19e61764116eb74789c4",
+    "text": "消费者核对用户归属和文档版本，条件更新领取任务并获得执行租约\n    ↓\n读取文件 → 解析 → 固定切块 → 批量 Embedding（事务外）\n    ↓\n短事务：重新核对版本与租约 → 替换分块、重建 BM25、标记 READY / SUCCEEDED\n    ↓\nACK；前端轮询最新任务与文档状态\n```\n\n文件不再整个读入内存交给 Controller 线程池。服务端使用 UUID 作为源文件存储键，原文件名只用于文档展示与解析。默认目录是 `./data/kb-sources`，重启后需要继续使用同一持久目录。\n\n切块复用 TextChunker：按空行分段，合并到约 500 字符；超长段落按窗口切分，窗口重叠 50 字符。普通段落合并的块之间不额外添加 Overlap。"
+  },
+  {
+    "id": 6,
+    "title": "入库租约与 ACK",
+    "sourcePath": "docs/RAG与RabbitMQ重构说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 93,
+    "endLine": 104,
+    "sourceSha256": "4eed60ce1668965966c845cfc71683f0abae3b9b618cf6ef7e7f57c0343dffcc",
+    "textSha256": "4cecce1033fa7a079fbb6b3515130b50ec1a244968c9d3a008672dcc98f3bf6a",
+    "text": "消费者有可能在发布确认落库前领取甚至完成任务，因此 PUBLISHED 更新只作用于待发送/已发布任务，不会把 PROCESSING 或 SUCCEEDED 改回去。\n\n- 一次处理领取一个随机租约令牌；默认租约 15 分钟，每 30 秒续租。\n- 同一任务的重复消息不会重复执行已领取或已完成的任务。\n- 应用崩溃后，失效租约进入重试；旧执行者不能提交迟到结果。\n- 覆盖上传递增版本并取消旧活动任务；最终提交必须仍是当前版本。\n- 覆盖失败保留旧内容；删除文档会取消任务，迟到消息不能复活文档。\n- 一般处理失败等待 30 秒后重试，自动处理最多 3 次；最终失败可手动重试。\n- Broker 未确认或消息不可路由时不标记投递成功，投递失败按上限 60 秒退避。\n- 已发布却长期没有被领取的任务会再次投递，以容忍消息结果未知。\n- 业务失败先持久化重试/失败状态，再 ACK；无法解析消息或未能持久化消费结果时拒绝消息进入 DLQ。\n- BM25 索引构建失败会回滚整个替换事务，不会留下部分新内容。"
+  },
+  {
+    "id": 7,
+    "title": "上下文预算估算",
+    "sourcePath": "docs/上下文与稳定性优化记录.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 8,
+    "endLine": 18,
+    "sourceSha256": "323fc293b5af14ad2d003d1b7159c5860b68575809532fa9a30126e743a71b68",
+    "textSha256": "75aa2797ec910a3f3e18ec0f00c816d9e47c09d2b6563e89eb315f749c37d0d6",
+    "text": "### 本地预算与供应商超限需要区分\n\n`ContextWindow.estimateText()` 仍采用 UTF-8 字节保守估算，不是供应商实际 Token。原有 `agent.context-window-tokens` 配置键和默认值保持兼容，没有继续放大预算，也没有通过模型名称猜测容量。\n\n- 装配日志记录 DIRECT / AGENT / MEMORY_WRITE、模型标识、预算、输出预留、基础指令、摘要和实际注入记忆的估算占用。\n- 执行窗口记录系统指令、工具 Schema、保留历史、本轮消息的占用及裁剪前后数量，超限标记 `source=local`。\n- 新增安全的 `ModelProviderException`。适配器识别已知上下文错误代码/特征，只保留 HTTP 状态及错误类别，不携带响应原文、Key、URL 或聊天内容。HTTP 400 不直接等同于上下文超限；HTTP 200 中的错误事件也能识别。\n- 普通知识库和单文档路径记录实际输入大小与来源错误；其日志明确 `inputBudget=unconfigured`，不能误认为已经通过 ReAct 的统一裁剪。\n- 搜索日志改为关键词长度，不记录搜索原文。新增预算日志也不记录用户聊天、系统指令原文或凭据。\n\n当前仍无法确诊用户“普通聊天约 8～9 轮提示满”的实际原因：缺少错误原文、模式、模型和运行版本。自动化用例中连续 30 轮短消息能够裁剪到窗口内，不存在固定的第八轮或第九轮拒绝规则。"
+  },
+  {
+    "id": 8,
+    "title": "长历史摘要与并发",
+    "sourcePath": "docs/上下文与稳定性优化记录.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 20,
+    "endLine": 28,
+    "sourceSha256": "323fc293b5af14ad2d003d1b7159c5860b68575809532fa9a30126e743a71b68",
+    "textSha256": "7dbbe32f79710c359d3e53ee5067b9cdba19ed11b76435a9388ac0b4aa9dd759",
+    "text": "### 超长历史会挡住摘要批次\n\n旧实现遇到第一条消息超过约 4000 字节就立即退出组批；只有 1～2 条但很长的历史，也可能因为预留最近两条而无法进入摘要。\n\n现在按 Unicode 码点分段，将每段与前段事实摘要合并。所有分段成功后，才推进整条消息的覆盖位置。分段也计入每请求最多 4 次摘要调用；超过调用上限的超长单条原文保留，明确记录回退原因，不局部覆盖、不修改原始消息。空摘要、过长摘要、中途异常/超时或取消均不错误推进。\n\n### 数据库拒绝旧摘要时，应用仍使用未落库候选\n\n`ContextSummaryRepository.advance()` 改为返回实际是否更新，SQL 原有的单调覆盖条件不变。更新被拒后重新读取并计算历史；只有覆盖位置早于当前消息、对应本账号有效 DONE 消息的摘要才能使用。未来请求产生的摘要不能倒灌到当前请求。"
+  },
+  {
+    "id": 9,
+    "title": "搜索结果预算",
+    "sourcePath": "docs/上下文与稳定性优化记录.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 42,
+    "endLine": 46,
+    "sourceSha256": "323fc293b5af14ad2d003d1b7159c5860b68575809532fa9a30126e743a71b68",
+    "textSha256": "0cfa864f71b794258be3d23d403733d8827bfb7470ae3e8b7124818e3f49c6ef",
+    "text": "### 单次搜索结果还需要总量限制\n\n每条摘要原有的 600 字符限制保留；另限制最多 5 条、标题 200 字符、单次工具结果最多约 12000 UTF-8 字节，返回 `truncated` 标识。URL 保持完整，异常过长 URL 整条跳过，查询超过 512 字符时要求模型缩短关键词。\n\n所有限制都在工具结果生成时完成，不删除当前用户消息，不拆散 assistant tool call 与 tool result。多次工具调用累计仍可能超限，此时明确报告本地预算错误，不静默删除本轮证据。"
+  },
+  {
+    "id": 10,
+    "title": "长期记忆存储与配额",
+    "sourcePath": "docs/Agent三项能力实现说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 84,
+    "endLine": 92,
+    "sourceSha256": "0bbcbc609553c828f0fa764ce7ce962dce95b45acd320806953e4650aed31476",
+    "textSha256": "4859fd57e549e4094d2a17003df761994aa3c1a7c603457a14f3ae9ed872c535",
+    "text": "## 5. 长期记忆\n\n数据库 `agent_memory` 是主数据。记忆绑定认证用户，内容归一化后按用户与内容哈希去重。每条最多 1000 字符；应用层限制每用户 200 条。这个数量检查不是数据库原子配额，并发写入时可能略超。\n\n工具只在本次用户明确要求“记住 / 记一下 / 记下来 / remember”时注册，工具参数必须与授权内容一致。工具不能通过伪造 `userId` 写入他人数据。密码、API Key 等凭据关键词会被规则拒绝；这是基础过滤，不是完整敏感信息识别器。\n\n保存和提问检索复用系统 Embedding（BGE-M3，1024 维）。优先使用同一用户范围内的向量检索，返回最多四条；Embedding 不可用时仍可管理原文，并退回偏好识别及连续双字符文本匹配。注入文本总量上限约 2400 UTF-8 字节。个人背景作为资料写入提示词，不授予工具权限。\n\n编辑时替换内容及向量，删除时删除该记忆行，后续检索和导出读取当前数据库状态。已经写入聊天记录、摘要或正在生成的请求不会追溯删除；整理记忆不等于清除历史聊天。"
+  },
+  {
+    "id": 11,
+    "title": "长期记忆管理接口",
+    "sourcePath": "docs/Agent三项能力实现说明.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 94,
+    "endLine": 102,
+    "sourceSha256": "0bbcbc609553c828f0fa764ce7ce962dce95b45acd320806953e4650aed31476",
+    "textSha256": "39a8fe093d74303fc2851a796629fbf526aa07867ff565c979eb678a2c109198",
+    "text": "所有接口沿用 `X-User-Token` 鉴权及项目 `Result` 返回结构；管理员继续遵循既有规则，不能调用用户业务接口。\n\n| 接口 | 作用 |\n|---|---|\n| `GET /api/memory` | 列出自己的记忆 |\n| `POST /api/memory` | 保存，JSON：`{\"content\":\"我偏好 Java 示例\"}` |\n| `PUT /api/memory/{id}` | 更新自己的记忆，入参同上 |\n| `DELETE /api/memory/{id}` | 删除自己的记忆 |\n| `GET /api/memory/MEMORY.md` | 导出自己的 Markdown 视图 |"
+  },
+  {
+    "id": 12,
+    "title": "前端并行会话",
+    "sourcePath": "docs/会话并行生成.md",
+    "sourceRevision": "55415bed457baecbd7d3e4665e3f47eb1190b6b3",
+    "startLine": 1,
+    "endLine": 11,
+    "sourceSha256": "6329adf5f26858b6397d8496344a67a93262404a22d2d85a5ba8d64048ef485f",
+    "textSha256": "ff1a6034a33d80ea810cc1ef4ffcc5aa5f01d3a63089d96fb835600f4832a355",
+    "text": "# 会话并行生成\n\n同一页面内，A会话生成期间可以新建B并提问。每条流持续写入各自的消息，切回A展示已接收的全部内容，不重复发送问题。停止按钮只停止当前会话。\n\n尚未取得服务端编号的新会话使用独立草稿标识。服务端编号返回后仅迁移原草稿的消息与取消控制器；用户已切到B时，A的迟到编号不会抢走当前页面。知识库建会话的请求锁与作用域也按草稿分别保存。\n\n等待首段回答的计时起点保存在消息上。气泡切走后重新挂载仍按同一个起点计时，避免重新从0秒开始，误以为模型被重新调用。\n\n切回会话时直接定位到最新回答底部。滚动在DOM更新后执行，并监听消息区域实际高度变化，覆盖Markdown延迟渲染、代码块和图片加载后撑开内容的情况。手动向上阅读历史会暂停自动跟随，点击“回到底部”恢复。\n\n自动化验证包括真实ReadableStream的A/B交错增量、切回后不重复请求、停止隔离、迟到历史不覆盖进度、新会话编号延迟、知识库建会话交错，以及气泡重挂载时计时连续。测试中的模型响应为可控数据，实际模型和本地页面仍需人工确认。"
+  }
+]

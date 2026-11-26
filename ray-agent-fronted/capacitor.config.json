@@ -1,0 +1,8 @@
+{
+  "appId": "cn.ray.agent",
+  "appName": "RayAgent",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

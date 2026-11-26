@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RayAgent 流式渲染验证</title><body><div id="app"></div><script type="module">
+import { createApp,h,reactive,watch,onBeforeUnmount,nextTick } from 'vue'
+import { createPinia } from 'pinia'
+import MessageList from '/src/components/chat/MessageList.vue'
+import { useChatStore } from '/src/stores/chat.js'
+import { http } from '/src/api/http.js'
+import fixture from './content-blocks.json'
+import '/src/styles/tokens.css'
+import '/src/styles/base.css'
+const blocks=fixture.blocks.filter(b=>['diagram','quiz','slider_demo','html_preview'].includes(b.type))
+http.defaults.adapter=async()=>{throw new Error('此页仅验证流式渲染；选择题提交请使用内容块验收页')}
+const prefix='流式性能验收：固定样例，不调用真实模型。\n\n```ray-content\n'+JSON.stringify({version:1,blocks})+'\n```\n'
+const state=reactive({running:false,paused:false,incoming:0,updates:0,result:'',longTasks:null})
+let timer=null
+const originalFetch=window.fetch.bind(window)
+window.fetch=async(input,init)=>{
+  if(input!=='/api/chat/stream')return originalFetch(input,init)
+  const encoder=new TextEncoder()
+  return new Response(new ReadableStream({
+    start(controller){
+      let full=prefix
+      const emit=value=>controller.enqueue(encoder.encode('data: '+JSON.stringify(value)+'\n\n'))
+      emit({session_id:99001});emit({content:prefix});state.incoming++
+      timer=setInterval(()=>{
+        if(state.paused)return
+        const content='后续文字与说明。'
+        full+=content;state.incoming++;emit({content})
+        if(state.incoming>=1000){
+          clearInterval(timer);timer=null
+          emit({message:{id:99003,content:full}});emit({done:true});controller.close()
+        }
+      },8)
+      init?.signal?.addEventListener('abort',()=>{clearInterval(timer);timer=null;controller.error(new DOMException('stopped','AbortError'))},{once:true})
+    },
+    cancel(){clearInterval(timer);timer=null},
+  }),{headers:{'Content-Type':'text/event-stream'}})
+}
+createApp({setup(){
+  const chat=useChatStore();chat.activate(99001)
+  let observer=null
+  if(globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')){
+    state.longTasks=0
+    observer=new PerformanceObserver(list=>{if(state.running)state.longTasks+=list.getEntries().length})
+    observer.observe({type:'longtask'})
+  }
+  const stopWatch=watch(()=>chat.messages.at(-1)?.content,()=>{if(state.running)state.updates++})
+  onBeforeUnmount(()=>{clearInterval(timer);observer?.disconnect();stopWatch()})
+  async function run(){
+    state.running=true;state.paused=false;state.incoming=0;state.updates=0;state.longTasks=observer ? 0 : null;state.result=''
+    chat.replaceHistory([],99001)
+    await chat.send('展示交互教学示例',{sessionId:99001})
+    state.running=false
+    state.result='接收结束；可验证滑块状态及消息 ID 更新时的 DOM 复用。'
+  }
+  async function snapshot(){
+    const slider=document.querySelector('input[type=range]'),frame=document.querySelector('.html-block iframe')
+    const answer=chat.messages.at(-1)
+    chat._handleEvent({type:'message',message:{id:Number(answer.id)+1,content:answer.content}},answer)
+    await nextTick()
+    state.result=`消息 ID 已更新；滑块 DOM 复用：${slider===document.querySelector('input[type=range]')}；HTML iframe 复用：${frame===document.querySelector('.html-block iframe')}`
+  }
+  return()=>h('main',[
+    h('header',[h('h1','RayAgent · 流式渲染验证'),h('p','真实 MessageList、Pinia、SSE 客户端；仅模型响应为固定测试数据。'),
+      h('nav',[
+        h('button',{disabled:state.running,onClick:run},'开始 1000 分片'),
+        h('button',{disabled:!state.running,onClick:()=>state.paused=!state.paused},state.paused?'继续接收':'暂停接收'),
+        h('button',{disabled:!state.running,onClick:()=>chat.stop(99001)},'停止接收'),
+        h('button',{disabled:state.running||!/^\d+$/.test(String(chat.messages.at(-1)?.id)),onClick:snapshot},'验证消息 ID 更新'),
+      ]),
+      h('p',{role:'status'},`网络文本分片：${state.incoming}；消息文本更新：${state.updates}；测试期间 ≥50ms 长任务：${state.longTasks ?? '浏览器不支持此指标'}`),
+      h('p',{role:'status'},state.result),
+    ]),
+    h('section',{class:'chat-fixture'},[h(MessageList,{messages:chat.messages,mode:'agent'})]),
+  ])
+}}).use(createPinia()).mount('#app')
+</script><style>body{margin:0;background:var(--bg);color:var(--text)}main{height:100dvh;display:flex;flex-direction:column;max-width:1000px;margin:auto}header{padding:12px 18px;border-bottom:1px solid var(--border)}h1{font-size:20px;margin:0 0 6px}p{font-size:12px;line-height:1.5;margin:6px 0}nav{display:flex;gap:8px;flex-wrap:wrap}button{padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg-2);color:inherit;cursor:pointer}button:disabled{opacity:.5}.chat-fixture{flex:1;min-height:0;display:flex}.chat-fixture>div,.chat-fixture>section{flex:1;min-width:0}</style></body></html>

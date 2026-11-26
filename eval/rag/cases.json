@@ -1,0 +1,409 @@
+[
+  {
+    "id": "dev-kernel-flow",
+    "split": "dev",
+    "category": "standalone",
+    "question": "执行 Agent 时，send 后面依次经过哪些方法？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      1
+    ],
+    "expectedFacts": [
+      "runTurn",
+      "ToolRegistry"
+    ]
+  },
+  {
+    "id": "holdout-kernel-flow",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它接下来怎么执行工具？",
+    "previousQuestions": [
+      "介绍笔记中的 Agent 调用顺序"
+    ],
+    "relevantChunkIds": [
+      1
+    ],
+    "expectedFacts": [
+      "ToolRegistry",
+      "Tool.execute"
+    ]
+  },
+  {
+    "id": "dev-kernel-lifecycle",
+    "split": "dev",
+    "category": "standalone",
+    "question": "ReactLoopAgent 执行 close 后，还能再次 send 吗？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      2
+    ],
+    "expectedFacts": [
+      "关闭后不能再次 send"
+    ]
+  },
+  {
+    "id": "holdout-kernel-lifecycle",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它关闭之后还能再次发送吗？",
+    "previousQuestions": [
+      "解释笔记中 Agent 的 close 和 cancel"
+    ],
+    "relevantChunkIds": [
+      2
+    ],
+    "expectedFacts": [
+      "关闭后不能再次 send"
+    ]
+  },
+  {
+    "id": "dev-history-window",
+    "split": "dev",
+    "category": "standalone",
+    "question": "AgentHistory 默认选择最近多少条消息？工具结果边界怎样处理？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      3
+    ],
+    "expectedFacts": [
+      "20",
+      "assistant"
+    ]
+  },
+  {
+    "id": "holdout-history-window",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的消息条数上限是多少？",
+    "previousQuestions": [
+      "根据笔记说明 AgentHistory 如何选择消息"
+    ],
+    "relevantChunkIds": [
+      3
+    ],
+    "expectedFacts": [
+      "20"
+    ]
+  },
+  {
+    "id": "dev-rag-fusion",
+    "split": "dev",
+    "category": "standalone",
+    "question": "两路检索各取多少条，融合保留几条，RRF 平滑参数是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      4
+    ],
+    "expectedFacts": [
+      "12",
+      "5",
+      "60"
+    ]
+  },
+  {
+    "id": "holdout-rag-fusion",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的平滑参数取多少？",
+    "previousQuestions": [
+      "根据知识库解释 RRF 融合检索"
+    ],
+    "relevantChunkIds": [
+      4
+    ],
+    "expectedFacts": [
+      "60"
+    ]
+  },
+  {
+    "id": "dev-ingest-chunk",
+    "split": "dev",
+    "category": "standalone",
+    "question": "TextChunker 合并目标长度和超长窗口的重叠长度分别是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      5
+    ],
+    "expectedFacts": [
+      "500",
+      "50"
+    ]
+  },
+  {
+    "id": "holdout-ingest-chunk",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的窗口重叠是多少字符？",
+    "previousQuestions": [
+      "说明笔记中的 TextChunker 切块策略"
+    ],
+    "relevantChunkIds": [
+      5
+    ],
+    "expectedFacts": [
+      "50"
+    ]
+  },
+  {
+    "id": "dev-ingest-reliability",
+    "split": "dev",
+    "category": "standalone",
+    "question": "入库任务租约多久，每隔多久续租，业务失败时 ACK 顺序是什么？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      6
+    ],
+    "expectedFacts": [
+      "15",
+      "30",
+      "再 ACK"
+    ]
+  },
+  {
+    "id": "holdout-ingest-reliability",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的续租间隔是多少？",
+    "previousQuestions": [
+      "根据文档介绍入库任务租约"
+    ],
+    "relevantChunkIds": [
+      6
+    ],
+    "expectedFacts": [
+      "30"
+    ]
+  },
+  {
+    "id": "dev-context-budget",
+    "split": "dev",
+    "category": "standalone",
+    "question": "ContextWindow 的预算估算单位是什么，能作为供应商实际 Token 吗？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      7
+    ],
+    "expectedFacts": [
+      "UTF-8",
+      "字节"
+    ]
+  },
+  {
+    "id": "holdout-context-budget",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的估算单位是什么？",
+    "previousQuestions": [
+      "解释笔记中 ContextWindow 的预算估算"
+    ],
+    "relevantChunkIds": [
+      7
+    ],
+    "expectedFacts": [
+      "UTF-8",
+      "字节"
+    ]
+  },
+  {
+    "id": "dev-context-summary",
+    "split": "dev",
+    "category": "standalone",
+    "question": "长消息摘要最多调用几次，什么时候推进覆盖位置？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      8
+    ],
+    "expectedFacts": [
+      "4",
+      "所有分段成功后"
+    ]
+  },
+  {
+    "id": "holdout-context-summary",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的调用次数上限是多少？",
+    "previousQuestions": [
+      "根据笔记说明长消息摘要如何分段"
+    ],
+    "relevantChunkIds": [
+      8
+    ],
+    "expectedFacts": [
+      "4"
+    ]
+  },
+  {
+    "id": "dev-search-budget",
+    "split": "dev",
+    "category": "standalone",
+    "question": "搜索工具最多返回几条，每条摘要和总输出的上限是什么？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      9
+    ],
+    "expectedFacts": [
+      "600",
+      "5",
+      "12000"
+    ]
+  },
+  {
+    "id": "holdout-search-budget",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的总输出上限是多少字节？",
+    "previousQuestions": [
+      "介绍笔记中单次搜索结果的总量限制"
+    ],
+    "relevantChunkIds": [
+      9
+    ],
+    "expectedFacts": [
+      "12000"
+    ]
+  },
+  {
+    "id": "dev-memory-storage",
+    "split": "dev",
+    "category": "standalone",
+    "question": "长期记忆存在哪张表，每条和每用户分别限制多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      10
+    ],
+    "expectedFacts": [
+      "agent_memory",
+      "1000",
+      "200"
+    ]
+  },
+  {
+    "id": "holdout-memory-storage",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的每用户条数限制是多少？",
+    "previousQuestions": [
+      "根据我的笔记说明长期记忆的存储与配额"
+    ],
+    "relevantChunkIds": [
+      10
+    ],
+    "expectedFacts": [
+      "200"
+    ]
+  },
+  {
+    "id": "dev-memory-api",
+    "split": "dev",
+    "category": "standalone",
+    "question": "使用什么请求头访问长期记忆接口，导出 Markdown 的路径是什么？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      11
+    ],
+    "expectedFacts": [
+      "X-User-Token",
+      "/api/memory/MEMORY.md"
+    ]
+  },
+  {
+    "id": "holdout-memory-api",
+    "split": "holdout",
+    "category": "followup",
+    "question": "它的 Markdown 导出路径是什么？",
+    "previousQuestions": [
+      "介绍笔记中的长期记忆管理接口"
+    ],
+    "relevantChunkIds": [
+      11
+    ],
+    "expectedFacts": [
+      "/api/memory/MEMORY.md"
+    ]
+  },
+  {
+    "id": "dev-parallel-session",
+    "split": "dev",
+    "category": "standalone",
+    "question": "A 会话生成时切到 B，迟到的会话编号与停止按钮如何处理？",
+    "previousQuestions": [],
+    "relevantChunkIds": [
+      12
+    ],
+    "expectedFacts": [
+      "停止按钮只停止当前会话",
+      "迟到编号不会抢走当前页面"
+    ]
+  },
+  {
+    "id": "holdout-parallel-session",
+    "split": "holdout",
+    "category": "followup",
+    "question": "那停止按钮会把两个会话一起停掉吗？",
+    "previousQuestions": [
+      "解释笔记中的 A 和 B 并行会话"
+    ],
+    "relevantChunkIds": [
+      12
+    ],
+    "expectedFacts": [
+      "停止按钮只停止当前会话"
+    ]
+  },
+  {
+    "id": "dev-unanswerable-1",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "AquaFlux9000 的保修年限是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  },
+  {
+    "id": "dev-unanswerable-2",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "火星殖民地的居民人口有多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  },
+  {
+    "id": "dev-unanswerable-3",
+    "split": "dev",
+    "category": "unanswerable",
+    "question": "公司的报销餐补标准是什么？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  },
+  {
+    "id": "holdout-unanswerable-1",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "OrionDB 专业版的许可证售价是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  },
+  {
+    "id": "holdout-unanswerable-2",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "你们公司的年假天数是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  },
+  {
+    "id": "holdout-unanswerable-3",
+    "split": "holdout",
+    "category": "unanswerable",
+    "question": "昨天的黄金收盘价格是多少？",
+    "previousQuestions": [],
+    "relevantChunkIds": [],
+    "expectedFacts": []
+  }
+]

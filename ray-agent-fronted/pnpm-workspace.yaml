@@ -1,0 +1,3 @@
+# pnpm 11 在这台机器上用 isolated 链接时会装完不落盘（node_modules 只有空目录），
+# 改用 hoisted 扁平布局。Capacitor CLI 也依赖扁平结构才能找到 @capacitor/android。
+nodeLinker: hoisted

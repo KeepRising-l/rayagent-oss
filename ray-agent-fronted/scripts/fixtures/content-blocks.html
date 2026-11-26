@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RayAgent 内容块验收</title><body><div id="app"></div><script type="module">
+import { createApp, h, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { createPinia } from 'pinia'
+import ContentBlocks from '/src/components/chat/blocks/ContentBlocks.vue'
+import MessageBubble from '/src/components/chat/MessageBubble.vue'
+import { useChatStore } from '/src/stores/chat.js'
+import fixture from './content-blocks.json'
+import '/src/styles/tokens.css'
+import '/src/styles/base.css'
+import { http } from '/src/api/http.js'
+const envelope = structuredClone(fixture)
+for(const b of envelope.blocks) {
+  if(b.url?.startsWith('http://127.0.0.1:5173/')) b.url = location.origin + new URL(b.url).pathname
+  for(const i of b.images || []) i.url = location.origin + new URL(i.url).pathname
+}
+const wire = '```ray-content\n'+JSON.stringify(envelope)+'\n```\n'
+const state = reactive({ content: wire, streaming: false, followup: '', error: '', mode: 'fixtures', layout: '' })
+// Fixture-only API: real Pinia submitQuiz/send, real streamChat parser, real MessageBubble.
+// The Java controller/repository contract is tested separately. No fixture is exposed in production.
+let saved = wire
+let failOnce = new URLSearchParams(location.search).has('quizError')
+http.defaults.adapter = async config => {
+  if(config.method==='get' && config.url.endsWith('/messages')) return {status:200,data:{code:200,data:[{id:9002,role:'ASSISTANT',content:saved,status:'DONE',citations:'[]'}]},headers:{},config}
+  if(!config.url.endsWith('/quiz')) throw Error('Unexpected fixture API: '+config.url)
+  if(failOnce){failOnce=false;throw Error('测试：保存失败，请重试')}
+  const {blockId,optionId}=JSON.parse(config.data)
+  if(blockId!=='part0-quiz')throw Error('题目不存在')
+  const quiz=envelope.blocks.find(b=>b.id==='quiz')
+  if(quiz.submitted)throw Error('重复提交')
+  const chosen=quiz.options.find(o=>o.id===optionId);if(!chosen)throw Error('选项不存在')
+  quiz.selectedOptionId=optionId;quiz.submitted=true
+  saved='```ray-content\n'+JSON.stringify(envelope)+'\n```\n'
+  return {status:200,data:{code:200,data:{content:saved,prompt:'题目：'+quiz.question+'；我的选择：'+chosen.label}},headers:{},config}
+}
+const originalFetch = window.fetch.bind(window)
+window.fetch = async (input, init) => {
+  if(String(input) === '/api/chat/stream') {
+    const events=[{session_id:9001},{content:'已收到选择。'},{message:{id:9003,content:'已收到选择。并行等待两路完成，约 **3 秒**。'}},{done:true}]
+    const bytes=new TextEncoder().encode(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''))
+    return new Response(new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=7)c.enqueue(bytes.slice(i,i+7));c.close()}}),{headers:{'Content-Type':'text/event-stream'}})
+  }
+  return originalFetch(input,init)
+}
+createApp({setup(){
+  const observer=new ResizeObserver(()=>{state.layout='布局检测：视口 '+document.documentElement.clientWidth+'px / 页面 '+document.documentElement.scrollWidth+'px'})
+  onMounted(()=>observer.observe(document.documentElement));onBeforeUnmount(()=>observer.disconnect())
+  const chat=useChatStore();chat.activate(9001);chat.replaceHistory([{id:9002,role:'ASSISTANT',content:saved,status:'DONE'}],9001)
+  return()=>h('main',[
+    h('h1','RayAgent · 内容块验收'),h('p',{class:'rich-note',role:'status'},state.layout),h('p',{class:'rich-note'},'固定教学样例，图片为本地素材；不表示模型或工具实时结果。'),
+    h('nav',[
+      h('button',{onClick:()=>state.streaming=true},'模拟流式'),h('button',{onClick:()=>state.streaming=false},'结束流式'),
+      h('button',{onClick:async()=>{const history=await chat.loadHistory(9001);chat.replaceHistory(history,9001);state.content=chat.messages[0].content;state.followup='历史内容已通过现有 API 和 Store 重新载入。'}},'重载样例历史'),
+    ]),
+    h(ContentBlocks,{content:state.content,streaming:state.streaming,submitQuiz:async(id,option)=>{
+      await chat.submitQuiz(chat.messages[0],id,option)
+      state.content=chat.messages[0].content
+      state.followup='已通过现有聊天 SSE 接收后续讲解。'
+    }}),
+    ...chat.messages.slice(1).map(message=>h(MessageBubble,{message})),
+    h('p',{role:'status'},state.followup),h('h2','旧消息兼容'),h(MessageBubble,{message:{role:'assistant',content:'普通历史回答：**Markdown**、[安全链接](https://vuejs.org)。',citations:[]}}),
+  ])
+}}).use(createPinia()).mount('#app')
+</script><style>body{margin:0;background:var(--bg,#fff);color:var(--text,#171717);overflow:auto}main{max-width:880px;margin:auto;padding:24px;min-width:0}h1{font-size:23px;margin-bottom:12px}nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}nav button{padding:8px;border:1px solid #ddd;border-radius:8px;background:white;color:#333}@media(max-width:480px){main{padding:12px}}</style></body></html>

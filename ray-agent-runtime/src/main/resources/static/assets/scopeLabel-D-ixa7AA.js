@@ -1,0 +1,1 @@
+function e(e){return String(e||``).startsWith(`document:`)}function t(t){let n=String(t||``);return!n||n===`ALL`?`全库`:e(n)?`单篇文档`:n}export{t as n,e as t};

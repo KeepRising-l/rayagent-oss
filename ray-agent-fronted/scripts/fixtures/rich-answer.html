@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>回答展示开发验证</title></head>
+<body><div id="app"></div>
+<script type="module">
+import { createApp, h, reactive } from 'vue'
+import MessageBubble from '/src/components/chat/MessageBubble.vue'
+import '/src/styles/tokens.css'
+import '/src/styles/base.css'
+const heart = `<!doctype html><html><head><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#fff5f8;color:#9b315b;font-family:system-ui}.heart{font-size:100px;animation:beat 1s infinite}@keyframes beat{50%{transform:scale(1.15)}}button{padding:10px;border:0;border-radius:20px;background:#f4d4e0;color:#9b315b}</style></head><body><div class="heart">♥</div><h2>给生活一点心动</h2><button id="counter">点击爱心 · 0</button><p id="isolation"></p><script>let n=0;document.querySelector('button').onclick=()=>document.querySelector('button').textContent='点击爱心 · '+(++n);try{parent.document.body;document.querySelector('#isolation').textContent='隔离失败'}catch{document.querySelector('#isolation').textContent='脚本正常 · 已隔离宿主页面'}<\/script></body></html>`
+const inline = new URLSearchParams(location.search).has('inline')
+const content = inline
+  ? `这是一个跳动的爱心，直接在回答里体验。右上角的代码按钮可以查看源码。\n\n\`\`\`html\n${heart}\n\`\`\``
+  : `## 让回答更好读，也更好用\n\n**清晰的排版，让内容有呼吸感。** 手机上也能轻松浏览重点、表格与示例。\n\n### 这次可以体验什么？\n\n- **Markdown 排版**：标题、重点、列表与引用。\n- **图片查看**：点击放大，在同一回答中切换图片。\n- **HTML 预览**：直接体验生成的页面与动画。\n\n| 能力 | 体验 |\n| --- | --- |\n| 表格 | 内容过宽时可以左右滑动 |\n| 图片 | 放大、原尺寸、上一张与下一张 |\n| HTML | 默认内嵌效果，右上角切换代码 |\n\n> 好的展示，是让你专注内容本身。\n\n### 图片也能展开看\n\n![日落山野](/scripts/fixtures/landscape.svg)\n\n![山间夜色](/scripts/fixtures/night.svg)\n\n### 一个可以运行的小例子\n\n下方直接展示跳动的爱心，右上角可查看代码。\n\n\`\`\`html\n${heart}\n\`\`\`\n`
+const message = reactive({role:'assistant', content, citations:[], streaming:false})
+createApp({render:()=>h('main',{class:'demo'},[
+  h('header',['RayAgent',h('span','回答展示')]),
+  ...(inline && new URLSearchParams(location.search).has('controls') ? [h('nav',{class:'demo-controls'},[
+    h('button',{onClick:()=>message.streaming=true},'模拟生成中'),
+    h('button',{onClick:()=>message.streaming=false},'完成生成'),
+  ])] : []),
+  h(MessageBubble,{message}),
+])}).mount('#app')
+</script>
+<style>body{overflow:auto;background:var(--bg)}.demo{max-width:820px;padding:24px;margin:auto}.demo>header{display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:18px;margin-bottom:28px;font-weight:650}.demo>header span{font-weight:400;color:var(--text-muted);font-size:12px}.demo-controls{display:flex;gap:10px;margin-bottom:18px;font-size:12px;color:var(--text-muted)}.demo-controls button{padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:transparent}@media(max-width:640px){.demo{padding:18px}}</style>
+</body></html>

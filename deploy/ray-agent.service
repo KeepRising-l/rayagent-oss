@@ -1,0 +1,17 @@
+[Unit]
+Description=ray-agent (RAG 笔记智能问答, Spring Boot)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/ray-agent.env
+WorkingDirectory=/opt/ray-agent
+ExecStart=/usr/bin/java -Xms256m -Xmx1024m -jar /opt/ray-agent/ray-agent-app.jar
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

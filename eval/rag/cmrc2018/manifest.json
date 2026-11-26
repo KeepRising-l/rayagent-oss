@@ -1,0 +1,12 @@
+{
+  "version": "cmrc2018-dev-subset-v1",
+  "datasetSource": "CMRC 2018 (Chinese Machine Reading Comprehension, EMNLP 2019, ymcui/cmrc2018 dev split)",
+  "license": "CC-BY-SA-4.0",
+  "documentCount": 42,
+  "chunkCount": 168,
+  "questionCount": 150,
+  "candidateK": 12,
+  "topK": 5,
+  "corpusSha256": "c44d48f50f6e0a3c768ee87458ed2373d513b14d122c39e6a576db7f18748ca2",
+  "casesSha256": "7cddc81a60d0359729356c3d35a551d5be6fd1bfd9f6f9b942b70abdf591327b"
+}

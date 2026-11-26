@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>聊天体验回归（本地替身）</title></head>
+<body>
+  <aside class="fixture-controls">
+    <span>本地替身 · 不访问真实账号、模型或公告</span>
+    <button id="publish">模拟新公告</button>
+    <button id="fail-read">模拟已读失败</button>
+    <button id="switch-user">切换测试账号</button>
+  </aside>
+  <div id="app"></div>
+  <script type="module">
+    import { createApp, h } from 'vue'
+    import { createPinia } from 'pinia'
+    import { createRouter, createMemoryHistory, RouterView } from 'vue-router'
+    import AppLayout from '/src/layouts/AppLayout.vue'
+    import ChatView from '/src/views/ChatView.vue'
+    import { api } from '/src/api/http.js'
+    import { useAuthStore } from '/src/stores/auth.js'
+    import { useLlmStore } from '/src/stores/llm.js'
+    import { useSessionStore } from '/src/stores/session.js'
+    import { useNoticeStore } from '/src/stores/notice.js'
+    import { useChatStore } from '/src/stores/chat.js'
+    import '/src/styles/tokens.css'
+    import '/src/styles/base.css'
+
+    const app = createApp({ render: () => h(RouterView) })
+    app.use(createPinia())
+    const auth = useAuthStore(), notice = useNoticeStore(), sessions = useSessionStore()
+    auth.user = { userId: 99001, nickname: '体验测试', role: 'USER' }
+    auth.token = 'fixture-only'
+    auth.ready = true
+    useLlmStore().configured = true
+    const announcements = [{ id: 1, title: 'RayAgent 更新公告', content: '这是本地回归公告。\n验证自动提醒、稍后查看和标记已读；不会修改真实服务中的公告。', createdAt: '2026-10-20T10:00:00Z' }]
+    const reads = new Map(), history = new Map()
+    let failRead = false, nextSession = 100, nextMessage = 1000
+    const viewed = id => reads.get(auth.user.userId)?.has(id)
+    api.get = async url => {
+      if (url === '/announcements/unread-count') return { count: announcements.filter(item => !viewed(item.id)).length }
+      if (url === '/announcements') return announcements.map(item => ({ ...item, viewed: Boolean(viewed(item.id)) }))
+      if (url === '/sessions') return sessions.items.map(item => ({ ...item }))
+      const messages = url.match(/^\/sessions\/(\d+)\/messages$/)
+      if (messages) return history.get(Number(messages[1])) || []
+      return []
+    }
+    api.post = async url => {
+      const match = url.match(/^\/announcements\/(\d+)\/view$/)
+      if (match) {
+        if (failRead) { failRead = false; throw Error('模拟已读失败，请重试') }
+        const id = auth.user.userId
+        if (!reads.has(id)) reads.set(id, new Set())
+        reads.get(id).add(Number(match[1]))
+      }
+      return {}
+    }
+    window.fetch = async (url, options) => {
+      if (url !== '/api/chat/stream') throw Error('回归页面禁止真实网络请求')
+      const request = JSON.parse(options.body)
+      const id = request.sessionId || nextSession++
+      const list = history.get(id) || []
+      const content = request.message.includes('1+1') ? '1 + 1 = 2。' : '勒布朗·詹姆斯是一位美国职业篮球运动员。'
+      list.push({ id: nextMessage++, role: 'USER', content: request.message }, { id: nextMessage++, role: 'ASSISTANT', content, status: 'DONE' })
+      history.set(id, list)
+      return new Response([{ session_id: id }, { content }, { message: list.at(-1) }, { done: true }]
+        .map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })
+    }
+    document.querySelector('#publish').onclick = () => {
+      announcements.unshift({ id: Date.now(), title: `新公告 ${announcements.length + 1}`, content: '新发布的公告需要再次提醒。', createdAt: new Date().toISOString() })
+      notice.checkForAnnouncements()
+    }
+    document.querySelector('#fail-read').onclick = () => { failRead = true; document.querySelector('#publish').click() }
+    document.querySelector('#switch-user').onclick = () => {
+      useChatStore().reset()
+      auth.user = { userId: auth.user.userId === 99001 ? 99002 : 99001, nickname: '另一测试账号', role: 'USER' }
+    }
+    const routes = [{ path: '/', component: AppLayout, children: [
+      { path: 'chat/:sessionId?', name: 'chat', component: ChatView, meta: { chatMode: 'agent' } },
+      { path: 'kb/:sessionId?', name: 'kb', component: ChatView, meta: { chatMode: 'kb' } },
+      { path: 'settings', name: 'settings', component: { render: () => h('p', '测试设置页') } },
+    ] }]
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    app.use(router)
+    await router.push('/chat')
+    await router.isReady()
+    app.mount('#app')
+  </script>
+  <style>
+    .fixture-controls { height: 42px; padding: 6px 12px; display: flex; align-items: center; gap: 10px; overflow-x: auto; white-space: nowrap; background: #eee; color: #222; font: 12px system-ui; }
+    .fixture-controls button { border: 1px solid #bbb; border-radius: 6px; padding: 5px 8px; }
+    #app, #app .app-shell { height: calc(100dvh - 42px); }
+  </style>
+</body>
+</html>

@@ -1,0 +1,57 @@
+# ==============================================================================
+# 本地 Spring 覆盖配置模板（application-local.yml）
+# 用法：
+#   1. 复制到 ray-agent-runtime/src/main/resources/application-local.yml
+#   2. 把占位符换成真实值（该副本已被 .gitignore 忽略，勿提交）
+#   3. 或优先用环境变量（见 config/env.example.ps1）
+# 本模板只含占位符，不含任何真实密钥。
+# ==============================================================================
+
+# llm:
+#   api:
+#     key: ${SILICONFLOW_API_KEY:REPLACE_ME}
+#   model: deepseek-ai/DeepSeek-V4-Flash
+#   # 本地连接 Ollama 等私网模型时才开启；公网部署保持 false
+#   allow-private-endpoints: true
+#   # 使用自定义公网兼容服务时，把域名加入部署者维护的白名单
+#   allowed-hosts: api.example.com
+
+# embedding:
+#   api:
+#     key: ${SILICONFLOW_API_KEY:REPLACE_ME}
+#   model: BAAI/bge-m3
+
+# search:
+#   tavily:
+#     key: ${TAVILY_API_KEY:REPLACE_ME}
+#   bocha:
+#     key: ${BOCHA_API_KEY:REPLACE_ME}
+
+# mail:
+#   host: smtp.qq.com
+#   port: 587
+#   username: ${MAIL_USERNAME:REPLACE_ME@qq.com}
+#   password: ${MAIL_PASSWORD:REPLACE_ME_AUTH_CODE}
+
+# 本地无 SMTP 时，如需从控制台读取验证码，可显式开启；生产环境保持 false
+# auth:
+#   email-code:
+#     console-fallback: true
+#   # 仅本地免登录调试使用，两个开关必须同时开启
+#   token:
+#     required: false
+#     allow-insecure-local-debug: true
+# server:
+#   address: 127.0.0.1
+#
+# # 用户自带 LLM Key 加密主密钥（生产与开发环境请配置随机字符串）
+# app:
+#   crypto:
+#     secret: ${APP_CRYPTO_SECRET:REPLACE_ME_WITH_A_LONG_RANDOM_SECRET}
+
+# 如需本地库覆盖：
+# spring:
+#   datasource:
+#     url: jdbc:postgresql://localhost:5432/ragdb
+#     username: postgres
+#     password: ${PG_PASSWORD:REPLACE_ME}

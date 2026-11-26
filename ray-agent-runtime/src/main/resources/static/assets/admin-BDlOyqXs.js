@@ -1,0 +1,1 @@
+var e=[{id:`users`,label:`用户管理`,icon:`users`},{id:`config`,label:`工具与服务配置`,icon:`cpu`},{id:`announcements`,label:`公告管理`,icon:`megaphone`},{id:`feedbacks`,label:`用户反馈`,icon:`bell`},{id:`usage`,label:`用量看板`,icon:`chart`}];function t(t){return e.find(e=>e.id===t)||e[0]}export{t as n,e as t};

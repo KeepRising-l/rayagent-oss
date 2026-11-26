@@ -1,0 +1,1698 @@
+[
+  {
+    "id": "DEV_0_QUERY_0",
+    "question": "《战国无双3》是由哪两个公司合作开发的？",
+    "goldDocumentId": 1,
+    "goldChunkIds": [
+      1001
+    ],
+    "goldAnswers": [
+      "光荣和ω-force"
+    ]
+  },
+  {
+    "id": "DEV_0_QUERY_1",
+    "question": "男女主角亦有专属声优这一模式是由谁改编的？",
+    "goldDocumentId": 1,
+    "goldChunkIds": [
+      1002
+    ],
+    "goldAnswers": [
+      "村雨城",
+      "任天堂游戏谜之村雨城"
+    ]
+  },
+  {
+    "id": "DEV_0_QUERY_2",
+    "question": "战国史模式主打哪两个模式？",
+    "goldDocumentId": 1,
+    "goldChunkIds": [
+      1003
+    ],
+    "goldAnswers": [
+      "「战史演武」&「争霸演武」"
+    ]
+  },
+  {
+    "id": "DEV_1_QUERY_0",
+    "question": "锣鼓经是什么？",
+    "goldDocumentId": 2,
+    "goldChunkIds": [
+      1004
+    ],
+    "goldAnswers": [
+      "大陆传统器乐及戏曲里面常用的打击乐记谱方法"
+    ]
+  },
+  {
+    "id": "DEV_1_QUERY_1",
+    "question": "锣鼓经常用的节奏型称为什么？",
+    "goldDocumentId": 2,
+    "goldChunkIds": [
+      1004
+    ],
+    "goldAnswers": [
+      "锣鼓点"
+    ]
+  },
+  {
+    "id": "DEV_1_QUERY_2",
+    "question": "锣鼓经运用的程式是什么？",
+    "goldDocumentId": 2,
+    "goldChunkIds": [
+      1005
+    ],
+    "goldAnswers": [
+      "依照角色行当的身份、性格、情绪以及环境，配合相应的锣鼓点。",
+      "依照角色行当的身份、性格、情绪以及环境，配合相应的锣鼓点"
+    ]
+  },
+  {
+    "id": "DEV_1_QUERY_3",
+    "question": "戏曲锣鼓所运用的敲击乐器主要有什么类型？",
+    "goldDocumentId": 2,
+    "goldChunkIds": [
+      1005
+    ],
+    "goldAnswers": [
+      "鼓、锣、钹和板"
+    ]
+  },
+  {
+    "id": "DEV_2_QUERY_0",
+    "question": "广茂铁路全长多少公里？",
+    "goldDocumentId": 3,
+    "goldChunkIds": [
+      1007
+    ],
+    "goldAnswers": [
+      "364.6公里"
+    ]
+  },
+  {
+    "id": "DEV_2_QUERY_1",
+    "question": "广茂铁路由哪家公司管理运营？",
+    "goldDocumentId": 3,
+    "goldChunkIds": [
+      1007
+    ],
+    "goldAnswers": [
+      "三茂铁路股份有限公司"
+    ]
+  },
+  {
+    "id": "DEV_2_QUERY_2",
+    "question": "广三铁路在哪年建成？",
+    "goldDocumentId": 3,
+    "goldChunkIds": [
+      1009
+    ],
+    "goldAnswers": [
+      "1903年"
+    ]
+  },
+  {
+    "id": "DEV_4_QUERY_0",
+    "question": "莱昂德罗·内托的国籍是哪个国家？",
+    "goldDocumentId": 4,
+    "goldChunkIds": [
+      1010
+    ],
+    "goldAnswers": [
+      "巴西"
+    ]
+  },
+  {
+    "id": "DEV_4_QUERY_1",
+    "question": "莱昂德罗·内托的职业是什么？",
+    "goldDocumentId": 4,
+    "goldChunkIds": [
+      1010
+    ],
+    "goldAnswers": [
+      "足球运动员"
+    ]
+  },
+  {
+    "id": "DEV_4_QUERY_2",
+    "question": "莱昂德罗·内托曾效力过哪些球队？",
+    "goldDocumentId": 4,
+    "goldChunkIds": [
+      1010
+    ],
+    "goldAnswers": [
+      "葡萄牙、塞尔维亚和巴西的球队"
+    ]
+  },
+  {
+    "id": "DEV_7_QUERY_0",
+    "question": "张世昌的职业是什么？",
+    "goldDocumentId": 5,
+    "goldChunkIds": [
+      1013
+    ],
+    "goldAnswers": [
+      "足球运动员"
+    ]
+  },
+  {
+    "id": "DEV_7_QUERY_1",
+    "question": "张世昌出名的原因是什么？",
+    "goldDocumentId": 5,
+    "goldChunkIds": [
+      1013
+    ],
+    "goldAnswers": [
+      "出众的身体协调性和体质，以及火爆的性格"
+    ]
+  },
+  {
+    "id": "DEV_7_QUERY_2",
+    "question": "张世昌为什么能在2009年中超最后一轮做客深圳时出场？",
+    "goldDocumentId": 5,
+    "goldChunkIds": [
+      1015
+    ],
+    "goldAnswers": [
+      "因曾诚的不冷静举动被罚下",
+      "因曾诚的不冷静举动被罚下才意外在中超完成一次出场"
+    ]
+  },
+  {
+    "id": "DEV_8_QUERY_0",
+    "question": "于乐的职业是什么？",
+    "goldDocumentId": 6,
+    "goldChunkIds": [
+      1020
+    ],
+    "goldAnswers": [
+      "足球运动员"
+    ]
+  },
+  {
+    "id": "DEV_8_QUERY_1",
+    "question": "于乐在哪里出身？",
+    "goldDocumentId": 6,
+    "goldChunkIds": [
+      1020
+    ],
+    "goldAnswers": [
+      "北京国安"
+    ]
+  },
+  {
+    "id": "DEV_8_QUERY_2",
+    "question": "于乐在哪一场比赛中一战成名？",
+    "goldDocumentId": 6,
+    "goldChunkIds": [
+      1020
+    ],
+    "goldAnswers": [
+      "2007年赛季，河南建业对阵大连实德",
+      "2007年赛季，河南建业对阵大连实德。"
+    ]
+  },
+  {
+    "id": "DEV_8_QUERY_3",
+    "question": "2013年于乐状态有了什么变化？",
+    "goldDocumentId": 6,
+    "goldChunkIds": [
+      1022
+    ],
+    "goldAnswers": [
+      "摆脱伤病困扰恢复状态",
+      "于乐摆脱伤病困扰恢复状态，成为深圳队锋线上颇具冲击力的福将，赛季中期状态火爆屡屡打入关键入球。"
+    ]
+  },
+  {
+    "id": "DEV_9_QUERY_0",
+    "question": "尚恩·菲南是哪个组合的主音？",
+    "goldDocumentId": 7,
+    "goldChunkIds": [
+      1023
+    ],
+    "goldAnswers": [
+      "西城男孩"
+    ]
+  },
+  {
+    "id": "DEV_9_QUERY_1",
+    "question": "尚恩·菲南在校时为什么会有“矮冬瓜”这个绰号？",
+    "goldDocumentId": 7,
+    "goldChunkIds": [
+      1023
+    ],
+    "goldAnswers": [
+      "长得不高"
+    ]
+  },
+  {
+    "id": "DEV_9_QUERY_2",
+    "question": "尚恩最早的音乐影响来自于谁？",
+    "goldDocumentId": 7,
+    "goldChunkIds": [
+      1024
+    ],
+    "goldAnswers": [
+      "莱昂纳尔·里奇(Lionel Richie)、比利·乔尔(Billy Joel)等",
+      "莱昂纳尔·里奇(Lionel Richie)、比利·乔尔(Billy Joel)等歌手"
+    ]
+  },
+  {
+    "id": "DEV_9_QUERY_3",
+    "question": "尚恩什么时候决定当一个演艺人员？",
+    "goldDocumentId": 7,
+    "goldChunkIds": [
+      1025
+    ],
+    "goldAnswers": [
+      "参加《油脂小子》音乐剧在斯莱戈郡的Hawkswell剧院所举行的试演",
+      "参加《油脂小子》音乐剧在斯莱戈郡的Hawkswell剧院所举行的试演。"
+    ]
+  },
+  {
+    "id": "DEV_11_QUERY_0",
+    "question": "徐晓飞是什么职业？",
+    "goldDocumentId": 8,
+    "goldChunkIds": [
+      1027
+    ],
+    "goldAnswers": [
+      "足球运动员"
+    ]
+  },
+  {
+    "id": "DEV_11_QUERY_1",
+    "question": "徐晓飞为什么中途退役过？",
+    "goldDocumentId": 8,
+    "goldChunkIds": [
+      1027
+    ],
+    "goldAnswers": [
+      "因身体原因",
+      "身体原因"
+    ]
+  },
+  {
+    "id": "DEV_11_QUERY_2",
+    "question": "徐晓飞现在效力于哪个球队？",
+    "goldDocumentId": 8,
+    "goldChunkIds": [
+      1027
+    ],
+    "goldAnswers": [
+      "日本四国（地区）联赛球队"
+    ]
+  },
+  {
+    "id": "DEV_12_QUERY_0",
+    "question": "武藏浦和站隶属于什么公司？",
+    "goldDocumentId": 9,
+    "goldChunkIds": [
+      1030
+    ],
+    "goldAnswers": [
+      "东日本旅客铁道（JR东日本）",
+      "东日本旅客铁道"
+    ]
+  },
+  {
+    "id": "DEV_12_QUERY_1",
+    "question": "武藏浦和站位于哪里？",
+    "goldDocumentId": 9,
+    "goldChunkIds": [
+      1030
+    ],
+    "goldAnswers": [
+      "埼玉县埼玉市南区七丁目"
+    ]
+  },
+  {
+    "id": "DEV_12_QUERY_2",
+    "question": "武藏浦和站可分为几个部分？",
+    "goldDocumentId": 9,
+    "goldChunkIds": [
+      1031
+    ],
+    "goldAnswers": [
+      "分为两个部份。"
+    ]
+  },
+  {
+    "id": "DEV_13_QUERY_0",
+    "question": "白岳峰是哪一个少数民族的？",
+    "goldDocumentId": 10,
+    "goldChunkIds": [
+      1036
+    ],
+    "goldAnswers": [
+      "朝鲜族"
+    ]
+  },
+  {
+    "id": "DEV_13_QUERY_1",
+    "question": "白岳峰打什么位置？",
+    "goldDocumentId": 10,
+    "goldChunkIds": [
+      1036
+    ],
+    "goldAnswers": [
+      "中场"
+    ]
+  },
+  {
+    "id": "DEV_13_QUERY_2",
+    "question": "白岳峰现效力于哪支球队？",
+    "goldDocumentId": 10,
+    "goldChunkIds": [
+      1036
+    ],
+    "goldAnswers": [
+      "中超球队天津泰达"
+    ]
+  },
+  {
+    "id": "DEV_14_QUERY_0",
+    "question": "莱索托为什么没有港口和海港？",
+    "goldDocumentId": 11,
+    "goldChunkIds": [
+      1041
+    ],
+    "goldAnswers": [
+      "因是一个内陆国家",
+      "因是一个内陆国家。"
+    ]
+  },
+  {
+    "id": "DEV_14_QUERY_1",
+    "question": "莱索托哪一年独立？",
+    "goldDocumentId": 11,
+    "goldChunkIds": [
+      1041
+    ],
+    "goldAnswers": [
+      "1966年"
+    ]
+  },
+  {
+    "id": "DEV_14_QUERY_2",
+    "question": "莱索托有几个国际机场？",
+    "goldDocumentId": 11,
+    "goldChunkIds": [
+      1041
+    ],
+    "goldAnswers": [
+      "一个"
+    ]
+  },
+  {
+    "id": "DEV_14_QUERY_3",
+    "question": "最近莱索托的主要港口是哪一个？",
+    "goldDocumentId": 11,
+    "goldChunkIds": [
+      1044
+    ],
+    "goldAnswers": [
+      "南非德班"
+    ]
+  },
+  {
+    "id": "DEV_15_QUERY_0",
+    "question": "五羊新城又称什么？",
+    "goldDocumentId": 12,
+    "goldChunkIds": [
+      1045
+    ],
+    "goldAnswers": [
+      "五羊邨、五羊新村"
+    ]
+  },
+  {
+    "id": "DEV_15_QUERY_1",
+    "question": "五羊新城四周有什么建筑？",
+    "goldDocumentId": 12,
+    "goldChunkIds": [
+      1045
+    ],
+    "goldAnswers": [
+      "东望天河区珠江新城，南近二沙岛，西有寺右村、广州军区司令部，西北有共和村，北邻杨箕村。周边还有多个住宅小区。",
+      "东望天河区珠江新城，南近二沙岛，西有寺右村、广州军区司令部，西北有共和村，北邻杨箕村。"
+    ]
+  },
+  {
+    "id": "DEV_15_QUERY_2",
+    "question": "五羊新城由哪个公司开发？",
+    "goldDocumentId": 12,
+    "goldChunkIds": [
+      1045
+    ],
+    "goldAnswers": [
+      "东华实业"
+    ]
+  },
+  {
+    "id": "DEV_15_QUERY_3",
+    "question": "五羊新城有什么地理优势？",
+    "goldDocumentId": 12,
+    "goldChunkIds": [
+      1046
+    ],
+    "goldAnswers": [
+      "五羊新城紧邻主干道广州大道，在广州大桥与中山一立交附近，并有地铁5号线及多条公交路线于此设站，方便通达广州各处。"
+    ]
+  },
+  {
+    "id": "DEV_17_QUERY_0",
+    "question": "德龙烟铁路是什么的统称？",
+    "goldDocumentId": 13,
+    "goldChunkIds": [
+      1048
+    ],
+    "goldAnswers": [
+      "德大铁路、大莱龙铁路和龙烟铁路",
+      "中国山东省境内德大铁路、大莱龙铁路和龙烟铁路的统称"
+    ]
+  },
+  {
+    "id": "DEV_17_QUERY_1",
+    "question": "德龙烟铁路经过哪些地方？",
+    "goldDocumentId": 13,
+    "goldChunkIds": [
+      1048
+    ],
+    "goldAnswers": [
+      "鲁北地区的滨州市、东营市和潍坊市北部"
+    ]
+  },
+  {
+    "id": "DEV_17_QUERY_2",
+    "question": "德龙烟铁路全长多少公里？",
+    "goldDocumentId": 13,
+    "goldChunkIds": [
+      1048
+    ],
+    "goldAnswers": [
+      "548公里"
+    ]
+  },
+  {
+    "id": "DEV_18_QUERY_0",
+    "question": "龙烟铁路位于哪里？",
+    "goldDocumentId": 14,
+    "goldChunkIds": [
+      1052
+    ],
+    "goldAnswers": [
+      "胶东半岛北侧海岸"
+    ]
+  },
+  {
+    "id": "DEV_18_QUERY_1",
+    "question": "龙烟铁路是哪条铁路的重要组成部分？",
+    "goldDocumentId": 14,
+    "goldChunkIds": [
+      1052
+    ],
+    "goldAnswers": [
+      "德龙烟铁路"
+    ]
+  },
+  {
+    "id": "DEV_18_QUERY_2",
+    "question": "龙烟铁路项目工程投资总额约为多少？",
+    "goldDocumentId": 14,
+    "goldChunkIds": [
+      1053
+    ],
+    "goldAnswers": [
+      "28亿元"
+    ]
+  },
+  {
+    "id": "DEV_18_QUERY_3",
+    "question": "龙烟铁路项目是哪两个公司出资做的？",
+    "goldDocumentId": 14,
+    "goldChunkIds": [
+      1053
+    ],
+    "goldAnswers": [
+      "中国铁路总公司、山东省和烟台港集团公司"
+    ]
+  },
+  {
+    "id": "DEV_19_QUERY_0",
+    "question": "环氧氯丙烷有什么特性？",
+    "goldDocumentId": 15,
+    "goldChunkIds": [
+      1055
+    ],
+    "goldAnswers": [
+      "无色液体，有类似于大蒜的刺激性气味，不溶于水，但可以与大部分极性有机溶剂混溶。"
+    ]
+  },
+  {
+    "id": "DEV_19_QUERY_1",
+    "question": "环氧氯丙烷有什么用途？",
+    "goldDocumentId": 15,
+    "goldChunkIds": [
+      1055
+    ],
+    "goldAnswers": [
+      "制造甘油、塑料和人造橡胶"
+    ]
+  },
+  {
+    "id": "DEV_19_QUERY_2",
+    "question": "环氧氯丙烷的制备过程是什么？",
+    "goldDocumentId": 15,
+    "goldChunkIds": [
+      1056
+    ],
+    "goldAnswers": [
+      "第一步，烯丙基氯与次氯酸发生氢氯化反应，得到两个混合的醇：第二步，将混合醇与碱反应生成环氧化物",
+      "第一步，烯丙基氯与次氯酸发生氢氯化反应，得到两个混合的醇：第二步，将混合醇与碱反应生成环氧化物。"
+    ]
+  },
+  {
+    "id": "DEV_19_QUERY_3",
+    "question": "环氧氯丙烷主要被转化成了什么？",
+    "goldDocumentId": 15,
+    "goldChunkIds": [
+      1055
+    ],
+    "goldAnswers": [
+      "甘油"
+    ]
+  },
+  {
+    "id": "DEV_20_QUERY_0",
+    "question": "舜天是哪个王朝的建立者？",
+    "goldDocumentId": 16,
+    "goldChunkIds": [
+      1058
+    ],
+    "goldAnswers": [
+      "琉球国舜天王朝"
+    ]
+  },
+  {
+    "id": "DEV_20_QUERY_1",
+    "question": "舜天的神号是什么？",
+    "goldDocumentId": 16,
+    "goldChunkIds": [
+      1058
+    ],
+    "goldAnswers": [
+      "尊敦"
+    ]
+  },
+  {
+    "id": "DEV_20_QUERY_2",
+    "question": "舜天是怎么当上国王的？",
+    "goldDocumentId": 16,
+    "goldChunkIds": [
+      1059
+    ],
+    "goldAnswers": [
+      "舜天出兵平叛，诛灭利勇。",
+      "1186年，天孙王朝第25代（末代）国王为重臣利勇所弑，琉球国大乱。舜天出兵平叛，诛灭利勇。因天孙王朝末代王无子，22岁的舜天遂于次年被群臣拥立为王。"
+    ]
+  },
+  {
+    "id": "DEV_21_QUERY_0",
+    "question": "津蓟铁路沿线设置了哪几个站点？",
+    "goldDocumentId": 17,
+    "goldChunkIds": [
+      1061
+    ],
+    "goldAnswers": [
+      "汉沟镇、曹子里、崔黄口、大口屯、宝坻、下仓、上仓、蓟州"
+    ]
+  },
+  {
+    "id": "DEV_21_QUERY_1",
+    "question": "津蓟铁路的线路是怎样的？",
+    "goldDocumentId": 17,
+    "goldChunkIds": [
+      1061
+    ],
+    "goldAnswers": [
+      "由京沪铁路上的汉沟镇站引出，向北延伸，跨潮白新河，经宝坻，溯州河东岸北上，过下仓至蓟州区渔阳镇。",
+      "线路由京沪铁路上的汉沟镇站引出，向北延伸，跨潮白新河，经宝坻，溯州河东岸北上，过下仓至蓟州区渔阳镇。"
+    ]
+  },
+  {
+    "id": "DEV_21_QUERY_2",
+    "question": "津蓟铁路主要是什么用途？",
+    "goldDocumentId": 17,
+    "goldChunkIds": [
+      1061
+    ],
+    "goldAnswers": [
+      "津蓟铁路既是天津市的工业原料运输线，也是华北地区的旅游线",
+      "既是天津市的工业原料运输线，也是华北地区的旅游线。"
+    ]
+  },
+  {
+    "id": "DEV_27_QUERY_0",
+    "question": "额亦都是哪个国家的开国大臣？",
+    "goldDocumentId": 18,
+    "goldChunkIds": [
+      1067
+    ],
+    "goldAnswers": [
+      "后金"
+    ]
+  },
+  {
+    "id": "DEV_27_QUERY_1",
+    "question": "额亦都是在哪一年去世的？",
+    "goldDocumentId": 18,
+    "goldChunkIds": [
+      1069
+    ],
+    "goldAnswers": [
+      "天命六年(1621年)"
+    ]
+  },
+  {
+    "id": "DEV_27_QUERY_2",
+    "question": "额亦都一生有几位妻子？",
+    "goldDocumentId": 18,
+    "goldChunkIds": [
+      1070
+    ],
+    "goldAnswers": [
+      "五位"
+    ]
+  },
+  {
+    "id": "DEV_28_QUERY_0",
+    "question": "沼鹿又叫什么？",
+    "goldDocumentId": 19,
+    "goldChunkIds": [
+      1071
+    ],
+    "goldAnswers": [
+      "泽鹿"
+    ]
+  },
+  {
+    "id": "DEV_28_QUERY_1",
+    "question": "雄鹿的鹿角有什么特点？",
+    "goldDocumentId": 19,
+    "goldChunkIds": [
+      1071
+    ],
+    "goldAnswers": [
+      "分开为10-14个叉，有些甚至达至20个。"
+    ]
+  },
+  {
+    "id": "DEV_28_QUERY_3",
+    "question": "沼鹿消失的原因是什么？",
+    "goldDocumentId": 19,
+    "goldChunkIds": [
+      1074
+    ],
+    "goldAnswers": [
+      "被猎杀、烹食及失去栖息地"
+    ]
+  },
+  {
+    "id": "DEV_29_QUERY_0",
+    "question": "魏斯可金融公司是什么类型的企业？",
+    "goldDocumentId": 20,
+    "goldChunkIds": [
+      1076
+    ],
+    "goldAnswers": [
+      "多元化金融企业"
+    ]
+  },
+  {
+    "id": "DEV_29_QUERY_1",
+    "question": "魏斯可金融公司总部位于哪里？",
+    "goldDocumentId": 20,
+    "goldChunkIds": [
+      1076
+    ],
+    "goldAnswers": [
+      "加尼福尼亚州帕萨迪纳"
+    ]
+  },
+  {
+    "id": "DEV_29_QUERY_2",
+    "question": "魏斯可的主席、董事长以及行政总裁查理·芒格会和谁商讨公司事宜？",
+    "goldDocumentId": 20,
+    "goldChunkIds": [
+      1077
+    ],
+    "goldAnswers": [
+      "巴菲特"
+    ]
+  },
+  {
+    "id": "DEV_29_QUERY_3",
+    "question": "魏斯可金融公司的主营业务有几项？",
+    "goldDocumentId": 20,
+    "goldChunkIds": [
+      1076
+    ],
+    "goldAnswers": [
+      "三项"
+    ]
+  },
+  {
+    "id": "DEV_30_QUERY_0",
+    "question": "这次选举被视为对马其顿共和国什么的考验？",
+    "goldDocumentId": 21,
+    "goldChunkIds": [
+      1079
+    ],
+    "goldAnswers": [
+      "长期以来希望加入欧盟和北约的决心"
+    ]
+  },
+  {
+    "id": "DEV_30_QUERY_1",
+    "question": "在这次选举中处于领先地位的两位候选人分别是谁？",
+    "goldDocumentId": 21,
+    "goldChunkIds": [
+      1079
+    ],
+    "goldAnswers": [
+      "格奥尔基·伊万诺夫，以及来自反对党马其顿社会民主联盟的前内政部长柳博米尔·弗尔奇科斯基。",
+      "革命组织民族统一民主党的格奥尔基·伊万诺夫，以及来自反对党马其顿社会民主联盟的前内政部长柳博米尔·弗尔奇科斯基。"
+    ]
+  },
+  {
+    "id": "DEV_30_QUERY_2",
+    "question": "马其顿即将离任的总统是谁？",
+    "goldDocumentId": 21,
+    "goldChunkIds": [
+      1080
+    ],
+    "goldAnswers": [
+      "布兰科·茨尔文科夫斯基"
+    ]
+  },
+  {
+    "id": "DEV_30_QUERY_3",
+    "question": "在选举中最终获胜的是谁？",
+    "goldDocumentId": 21,
+    "goldChunkIds": [
+      1079
+    ],
+    "goldAnswers": [
+      "格奥尔基·伊万诺夫"
+    ]
+  },
+  {
+    "id": "DEV_31_QUERY_0",
+    "question": "底特律圣保罗座堂在哪里？",
+    "goldDocumentId": 22,
+    "goldChunkIds": [
+      1083
+    ],
+    "goldAnswers": [
+      "底特律伍德沃德大道4800号"
+    ]
+  },
+  {
+    "id": "DEV_31_QUERY_1",
+    "question": "圣保罗堂区成立于哪年？",
+    "goldDocumentId": 22,
+    "goldChunkIds": [
+      1083
+    ],
+    "goldAnswers": [
+      "1824年"
+    ]
+  },
+  {
+    "id": "DEV_31_QUERY_2",
+    "question": "教堂的建筑有什么特点？",
+    "goldDocumentId": 22,
+    "goldChunkIds": [
+      1084
+    ],
+    "goldAnswers": [
+      "完全用石灰岩和中世纪建筑技术建造，没有支持的钢铁上层建筑。建设拥有交错骨，大片花窗玻璃，雕饰窗格，哥特式建筑的楷模，包括Pewabic 陶瓷中心。",
+      "教堂完全用石灰岩和中世纪建筑技术建造，没有支持的钢铁上层建筑。建设拥有交错骨，大片花窗玻璃，雕饰窗格，哥特式建筑的楷模。"
+    ]
+  },
+  {
+    "id": "DEV_31_QUERY_3",
+    "question": "圣保罗座堂是20世纪初后期什么建筑的最佳实例之一？",
+    "goldDocumentId": 22,
+    "goldChunkIds": [
+      1084
+    ],
+    "goldAnswers": [
+      "哥特复兴",
+      "哥特复兴建筑"
+    ]
+  },
+  {
+    "id": "DEV_32_QUERY_0",
+    "question": "圣体主教座堂是什么教的主教座堂？",
+    "goldDocumentId": 23,
+    "goldChunkIds": [
+      1087
+    ],
+    "goldAnswers": [
+      "天主教"
+    ]
+  },
+  {
+    "id": "DEV_32_QUERY_1",
+    "question": "圣体主教座堂在哪里？",
+    "goldDocumentId": 23,
+    "goldChunkIds": [
+      1087
+    ],
+    "goldAnswers": [
+      "底特律伍德沃德大道9844号",
+      "底特律伍德沃德大道9844号（与波士顿大道交汇处）"
+    ]
+  },
+  {
+    "id": "DEV_32_QUERY_2",
+    "question": "圣体堂区成立于哪年？",
+    "goldDocumentId": 23,
+    "goldChunkIds": [
+      1087
+    ],
+    "goldAnswers": [
+      "1905年"
+    ]
+  },
+  {
+    "id": "DEV_32_QUERY_3",
+    "question": "谁设计了该教堂？",
+    "goldDocumentId": 23,
+    "goldChunkIds": [
+      1088
+    ],
+    "goldAnswers": [
+      "Henry A. Walsh"
+    ]
+  },
+  {
+    "id": "DEV_34_QUERY_0",
+    "question": "赫姓分为哪两种？",
+    "goldDocumentId": 24,
+    "goldChunkIds": [
+      1091
+    ],
+    "goldAnswers": [
+      "满族姓氏与汉族姓氏"
+    ]
+  },
+  {
+    "id": "DEV_34_QUERY_1",
+    "question": "赫姓可以追溯到什么时候？",
+    "goldDocumentId": 24,
+    "goldChunkIds": [
+      1091
+    ],
+    "goldAnswers": [
+      "金朝",
+      "女真族建立的金朝"
+    ]
+  },
+  {
+    "id": "DEV_34_QUERY_2",
+    "question": "索尼的父亲和叔父受谁重用过？",
+    "goldDocumentId": 24,
+    "goldChunkIds": [
+      1093
+    ],
+    "goldAnswers": [
+      "清太祖努尔哈赤"
+    ]
+  },
+  {
+    "id": "DEV_35_QUERY_0",
+    "question": "毒马案发生在什么时候？",
+    "goldDocumentId": 25,
+    "goldChunkIds": [
+      1095
+    ],
+    "goldAnswers": [
+      "1969年至1970年间"
+    ]
+  },
+  {
+    "id": "DEV_35_QUERY_1",
+    "question": "毒马案是怎样被揭发的？",
+    "goldDocumentId": 25,
+    "goldChunkIds": [
+      1095
+    ],
+    "goldAnswers": [
+      "马会兽医在赛后检查时发现马匹呈腹泻的征状，揭发案件。"
+    ]
+  },
+  {
+    "id": "DEV_35_QUERY_2",
+    "question": "毒马案对香港赛马事业产生了什么影响？",
+    "goldDocumentId": 25,
+    "goldChunkIds": [
+      1097
+    ],
+    "goldAnswers": [
+      "毒马案严重影响香港赛马事业的发展",
+      "严重影响香港赛马事业的发展"
+    ]
+  },
+  {
+    "id": "DEV_35_QUERY_3",
+    "question": "最后马会采取了什么措施？",
+    "goldDocumentId": 25,
+    "goldChunkIds": [
+      1097
+    ],
+    "goldAnswers": [
+      "将香港赛马全面职业化，开始设立见习骑师学校，马房全面加强保安工作，练马师及骑师开始制度化管理",
+      "将香港赛马全面职业化，开始设立见习骑师学校，马房全面加强保安工作，练马师及骑师开始制度化管理。",
+      "将香港赛马全面职业化，开始设立见习骑师学校，马房全面加强保安工作，练马师及骑师开始制度化管理，将马圈以往严重陋习加以清除。"
+    ]
+  },
+  {
+    "id": "DEV_36_QUERY_0",
+    "question": "宗座华盖以前有过什么用途？",
+    "goldDocumentId": 26,
+    "goldChunkIds": [
+      1098
+    ],
+    "goldAnswers": [
+      "为教宗遮阳"
+    ]
+  },
+  {
+    "id": "DEV_36_QUERY_1",
+    "question": "宗座华盖在现代是什么的标志？",
+    "goldDocumentId": 26,
+    "goldChunkIds": [
+      1098
+    ],
+    "goldAnswers": [
+      "罗马天主教会和教宗权威"
+    ]
+  },
+  {
+    "id": "DEV_36_QUERY_2",
+    "question": "宗座华盖的形状有啥特征？",
+    "goldDocumentId": 26,
+    "goldChunkIds": [
+      1100
+    ],
+    "goldAnswers": [
+      "似一华盖(Baldachin)型天篷(canopy),有宽的金色和红色交替的条纹",
+      "似一华盖(Baldachin)型天篷(canopy),有宽的金色和红色交替的条纹。"
+    ]
+  },
+  {
+    "id": "DEV_36_QUERY_3",
+    "question": "第一位使用宗座华盖作为教宗世俗权力标志的教宗是谁？",
+    "goldDocumentId": 26,
+    "goldChunkIds": [
+      1100
+    ],
+    "goldAnswers": [
+      "波吉亚家族的教宗亚历山大六世",
+      "亚历山大六世"
+    ]
+  },
+  {
+    "id": "DEV_37_QUERY_0",
+    "question": "路德维希·普朗特卒于哪年？",
+    "goldDocumentId": 27,
+    "goldChunkIds": [
+      1103
+    ],
+    "goldAnswers": [
+      "1953年"
+    ]
+  },
+  {
+    "id": "DEV_37_QUERY_1",
+    "question": "路德维希·普朗特是怎么发现气流分离问题的？",
+    "goldDocumentId": 27,
+    "goldChunkIds": [
+      1104
+    ],
+    "goldAnswers": [
+      "改进用管道抽吸废屑的装置"
+    ]
+  },
+  {
+    "id": "DEV_37_QUERY_2",
+    "question": "他在汉诺威大学任教授时提出了什么理论？",
+    "goldDocumentId": 27,
+    "goldChunkIds": [
+      1104
+    ],
+    "goldAnswers": [
+      "边界层"
+    ]
+  },
+  {
+    "id": "DEV_37_QUERY_3",
+    "question": "普朗特培养了哪些国际知名的力学家？",
+    "goldDocumentId": 27,
+    "goldChunkIds": [
+      1106
+    ],
+    "goldAnswers": [
+      "除近代力学另一奠基人冯·卡门外，还有、A．Ｌ．纳戴、威廉·普拉格等。"
+    ]
+  },
+  {
+    "id": "DEV_38_QUERY_0",
+    "question": "河茂铁路全长有多少公里？",
+    "goldDocumentId": 28,
+    "goldChunkIds": [
+      1107
+    ],
+    "goldAnswers": [
+      "61公里"
+    ]
+  },
+  {
+    "id": "DEV_38_QUERY_1",
+    "question": "河茂铁路共设置了几座车站？",
+    "goldDocumentId": 28,
+    "goldChunkIds": [
+      1107
+    ],
+    "goldAnswers": [
+      "7座"
+    ]
+  },
+  {
+    "id": "DEV_38_QUERY_2",
+    "question": "河茂铁路营运初期是为什么服务的？",
+    "goldDocumentId": 28,
+    "goldChunkIds": [
+      1107
+    ],
+    "goldAnswers": [
+      "为开发茂名的石油工业服务",
+      "为开发茂名的石油工业"
+    ]
+  },
+  {
+    "id": "DEV_38_QUERY_3",
+    "question": "河茂铁路沿线在地理位置有什么特点？",
+    "goldDocumentId": 28,
+    "goldChunkIds": [
+      1108
+    ],
+    "goldAnswers": [
+      "位于亚热带，地势平坦，局部为丘陵，沿线多稻田。",
+      "该线位于亚热带，地势平坦，局部为丘陵，沿线多稻田。"
+    ]
+  },
+  {
+    "id": "DEV_39_QUERY_0",
+    "question": "吴淞路闸桥原来的地址在哪里？",
+    "goldDocumentId": 29,
+    "goldChunkIds": [
+      1110
+    ],
+    "goldAnswers": [
+      "接近苏州河与黄浦江交汇处"
+    ]
+  },
+  {
+    "id": "DEV_39_QUERY_1",
+    "question": "为什么要修建吴淞路闸桥？",
+    "goldDocumentId": 29,
+    "goldChunkIds": [
+      1110
+    ],
+    "goldAnswers": [
+      "20世纪80年代，上海车辆猛增，经济活跃，外白渡桥车辆严重堵塞，加上当时苏州河环境整治需要",
+      "20世纪80年代，上海车辆猛增，经济活跃，外白渡桥车辆严重堵塞，加上当时苏州河环境整治需要。"
+    ]
+  },
+  {
+    "id": "DEV_39_QUERY_2",
+    "question": "吴淞路闸桥起到了什么作用？",
+    "goldDocumentId": 29,
+    "goldChunkIds": [
+      1110
+    ],
+    "goldAnswers": [
+      "大大减轻了外白渡桥的交通压力。"
+    ]
+  },
+  {
+    "id": "DEV_39_QUERY_3",
+    "question": "吴淞路闸桥拆除后它的运输功能由什么代替？",
+    "goldDocumentId": 29,
+    "goldChunkIds": [
+      1112
+    ],
+    "goldAnswers": [
+      "外滩隧道"
+    ]
+  },
+  {
+    "id": "DEV_41_QUERY_0",
+    "question": "武穴酥糖原名是什么？",
+    "goldDocumentId": 30,
+    "goldChunkIds": [
+      1113
+    ],
+    "goldAnswers": [
+      "桂花董糖"
+    ]
+  },
+  {
+    "id": "DEV_41_QUERY_1",
+    "question": "阻碍武穴酥糖产业发展的原因是什么？",
+    "goldDocumentId": 30,
+    "goldChunkIds": [
+      1114
+    ],
+    "goldAnswers": [
+      "被仿冒者假冒、企业间相互杀价和市场竞争力薄弱等",
+      "被仿冒者假冒、企业间相互杀价和市场竞争力薄弱"
+    ]
+  },
+  {
+    "id": "DEV_41_QUERY_2",
+    "question": "武穴酥糖一般只在什么时候生产销售？",
+    "goldDocumentId": 30,
+    "goldChunkIds": [
+      1114
+    ],
+    "goldAnswers": [
+      "春节时期"
+    ]
+  },
+  {
+    "id": "DEV_41_QUERY_3",
+    "question": "1983年9月武穴酥糖获得了什么奖？",
+    "goldDocumentId": 30,
+    "goldChunkIds": [
+      1116
+    ],
+    "goldAnswers": [
+      "被湖北省商业厅评为全省商业优良名特传统产品奖",
+      "被湖北省商业厅评为全省商业优良名特传统产品奖。",
+      "全省商业优良名特传统产品奖"
+    ]
+  },
+  {
+    "id": "DEV_42_QUERY_0",
+    "question": "卫视卡式台为哪个公司拥有？",
+    "goldDocumentId": 31,
+    "goldChunkIds": [
+      1117
+    ],
+    "goldAnswers": [
+      "星空传媒"
+    ]
+  },
+  {
+    "id": "DEV_42_QUERY_1",
+    "question": "卫视卡式台是一条以什么语言广播的电影频道？",
+    "goldDocumentId": 31,
+    "goldChunkIds": [
+      1117
+    ],
+    "goldAnswers": [
+      "华语"
+    ]
+  },
+  {
+    "id": "DEV_42_QUERY_2",
+    "question": "该频道每日以播放什么剧为主？",
+    "goldDocumentId": 31,
+    "goldChunkIds": [
+      1117
+    ],
+    "goldAnswers": [
+      "1970年代至1990年代的电影及亚洲电视制作的剧集",
+      "1970年代至1990年代的电影及亚洲电视制作的剧集。",
+      "由星空传媒发行制作有限公司所提供1970年代至1990年代的电影及亚洲电视制作的剧集"
+    ]
+  },
+  {
+    "id": "DEV_42_QUERY_3",
+    "question": "卫视卡式台共分为几个地区播放版本？",
+    "goldDocumentId": 31,
+    "goldChunkIds": [
+      1117
+    ],
+    "goldAnswers": [
+      "三个"
+    ]
+  },
+  {
+    "id": "DEV_45_QUERY_0",
+    "question": "班杰的本名叫什么？",
+    "goldDocumentId": 32,
+    "goldChunkIds": [
+      1120
+    ],
+    "goldAnswers": [
+      "王宏文"
+    ]
+  },
+  {
+    "id": "DEV_45_QUERY_1",
+    "question": "班杰是什么职业呀？",
+    "goldDocumentId": 32,
+    "goldChunkIds": [
+      1120
+    ],
+    "goldAnswers": [
+      "男演员兼模特儿"
+    ]
+  },
+  {
+    "id": "DEV_45_QUERY_2",
+    "question": "班杰在哪里出生？",
+    "goldDocumentId": 32,
+    "goldChunkIds": [
+      1120
+    ],
+    "goldAnswers": [
+      "美国奥克拉荷马州的奥克拉荷马市"
+    ]
+  },
+  {
+    "id": "DEV_45_QUERY_3",
+    "question": "班杰的兴趣爱好是什么？",
+    "goldDocumentId": 32,
+    "goldChunkIds": [
+      1120
+    ],
+    "goldAnswers": [
+      "功夫和创意绘画以及料理和音乐"
+    ]
+  },
+  {
+    "id": "DEV_46_QUERY_0",
+    "question": "底特律圣公会三一堂在哪里？",
+    "goldDocumentId": 33,
+    "goldChunkIds": [
+      1123
+    ],
+    "goldAnswers": [
+      "底特律马丁路德金大道1519号"
+    ]
+  },
+  {
+    "id": "DEV_46_QUERY_1",
+    "question": "底特律圣公会三一堂哪一年成立？",
+    "goldDocumentId": 33,
+    "goldChunkIds": [
+      1123
+    ],
+    "goldAnswers": [
+      "1878年"
+    ]
+  },
+  {
+    "id": "DEV_46_QUERY_2",
+    "question": "2006年底特律圣公会三一堂与哪个教会合并？",
+    "goldDocumentId": 33,
+    "goldChunkIds": [
+      1126
+    ],
+    "goldAnswers": [
+      "信心纪念路德会"
+    ]
+  },
+  {
+    "id": "DEV_47_QUERY_0",
+    "question": "底特律第二浸信会教堂在哪里？",
+    "goldDocumentId": 34,
+    "goldChunkIds": [
+      1129
+    ],
+    "goldAnswers": [
+      "底特律希腊城梦露街441号"
+    ]
+  },
+  {
+    "id": "DEV_47_QUERY_1",
+    "question": "底特律第二浸信会是由谁成立的？",
+    "goldDocumentId": 34,
+    "goldChunkIds": [
+      1129
+    ],
+    "goldAnswers": [
+      "由于受歧视而离开第一浸信会的3名前奴隶",
+      "第一浸信会的3名前奴隶"
+    ]
+  },
+  {
+    "id": "DEV_47_QUERY_2",
+    "question": "底特律第二浸信会为什么很快就负担起帮助解放奴隶的使命？",
+    "goldDocumentId": 34,
+    "goldChunkIds": [
+      1129
+    ],
+    "goldAnswers": [
+      "距离加拿大边境只有几英里远",
+      "底特律第二浸信会距离加拿大边境只有几英里远"
+    ]
+  },
+  {
+    "id": "DEV_47_QUERY_3",
+    "question": "第一位获得诺贝尔和平奖的美国黑人是谁？",
+    "goldDocumentId": 34,
+    "goldChunkIds": [
+      1131
+    ],
+    "goldAnswers": [
+      "拉尔夫·本奇"
+    ]
+  },
+  {
+    "id": "DEV_48_QUERY_0",
+    "question": "广东广播电视台珠江频道是一条什么性质的频道？",
+    "goldDocumentId": 35,
+    "goldChunkIds": [
+      1132
+    ],
+    "goldAnswers": [
+      "综合娱乐"
+    ]
+  },
+  {
+    "id": "DEV_48_QUERY_1",
+    "question": "广东广播电视台珠江频道以什么语言为主？",
+    "goldDocumentId": 35,
+    "goldChunkIds": [
+      1132
+    ],
+    "goldAnswers": [
+      "粤语"
+    ]
+  },
+  {
+    "id": "DEV_48_QUERY_2",
+    "question": "广东广播电视台珠江频道哪年正式开播？",
+    "goldDocumentId": 35,
+    "goldChunkIds": [
+      1132
+    ],
+    "goldAnswers": [
+      "1983年"
+    ]
+  },
+  {
+    "id": "DEV_48_QUERY_3",
+    "question": "2012年10月18日，珠江台为什么被广电总局勒令在梧州市所有有线电视网络停止播送？",
+    "goldDocumentId": 35,
+    "goldChunkIds": [
+      1133
+    ],
+    "goldAnswers": [
+      "“违规跨省传输信号”",
+      "违规跨省传输信号"
+    ]
+  },
+  {
+    "id": "DEV_49_QUERY_0",
+    "question": "陈荣捷是哪里人？",
+    "goldDocumentId": 36,
+    "goldChunkIds": [
+      1138
+    ],
+    "goldAnswers": [
+      "广东开平"
+    ]
+  },
+  {
+    "id": "DEV_49_QUERY_1",
+    "question": "1929年，陈荣捷在哈佛大学获得什么学位？",
+    "goldDocumentId": 36,
+    "goldChunkIds": [
+      1138
+    ],
+    "goldAnswers": [
+      "哲学博士"
+    ]
+  },
+  {
+    "id": "DEV_49_QUERY_2",
+    "question": "陈荣捷的主要著作有哪些？",
+    "goldDocumentId": 36,
+    "goldChunkIds": [
+      1140
+    ],
+    "goldAnswers": [
+      "《朱学论集》、《中国和西方对仁的解说》、《西方对儒学的研究》、《现代中国的宗教趋势》等",
+      "《朱学论集》、《中国和西方对仁的解说》、《西方对儒学的研究》、《现代中国的宗教趋势》"
+    ]
+  },
+  {
+    "id": "DEV_49_QUERY_3",
+    "question": "陈荣捷卒于哪一年？",
+    "goldDocumentId": 36,
+    "goldChunkIds": [
+      1139
+    ],
+    "goldAnswers": [
+      "1994年"
+    ]
+  },
+  {
+    "id": "DEV_53_QUERY_0",
+    "question": "海宁西站位于哪里？",
+    "goldDocumentId": 37,
+    "goldChunkIds": [
+      1141
+    ],
+    "goldAnswers": [
+      "浙江省嘉兴市海宁市许村镇报国村沈士大道以西"
+    ]
+  },
+  {
+    "id": "DEV_53_QUERY_1",
+    "question": "海宁西站哪一年启用？",
+    "goldDocumentId": 37,
+    "goldChunkIds": [
+      1141
+    ],
+    "goldAnswers": [
+      "2010年"
+    ]
+  },
+  {
+    "id": "DEV_53_QUERY_2",
+    "question": "海宁西站总建筑面积有多少平方米？",
+    "goldDocumentId": 37,
+    "goldChunkIds": [
+      1142
+    ],
+    "goldAnswers": [
+      "1.7万平方米"
+    ]
+  },
+  {
+    "id": "DEV_53_QUERY_3",
+    "question": "海宁西站由哪个公司建设？",
+    "goldDocumentId": 37,
+    "goldChunkIds": [
+      1142
+    ],
+    "goldAnswers": [
+      "浙江省一建建设集团有限公司"
+    ]
+  },
+  {
+    "id": "DEV_54_QUERY_0",
+    "question": "余杭站位于哪里？",
+    "goldDocumentId": 38,
+    "goldChunkIds": [
+      1145
+    ],
+    "goldAnswers": [
+      "浙江省杭州市余杭区南苑街道联胜社区以东"
+    ]
+  },
+  {
+    "id": "DEV_54_QUERY_1",
+    "question": "余杭站的建筑有什么特点？",
+    "goldDocumentId": 38,
+    "goldChunkIds": [
+      1146
+    ],
+    "goldAnswers": [
+      "充分运用良渚文化元素，外立面主打横线条，打造一座“玉琮城”",
+      "车站设计充分运用良渚文化元素，外立面主打横线条，打造一座“玉琮城”。"
+    ]
+  },
+  {
+    "id": "DEV_54_QUERY_2",
+    "question": "余杭站南侧广场包括哪几个部分？",
+    "goldDocumentId": 38,
+    "goldChunkIds": [
+      1147
+    ],
+    "goldAnswers": [
+      "地下汽车库、地上广场以及高铁站南北两侧地下通道"
+    ]
+  },
+  {
+    "id": "DEV_54_QUERY_3",
+    "question": "广场面积有多少平方米？",
+    "goldDocumentId": 38,
+    "goldChunkIds": [
+      1147
+    ],
+    "goldAnswers": [
+      "4.81万平方米",
+      "约4.81万平方米"
+    ]
+  },
+  {
+    "id": "DEV_55_QUERY_0",
+    "question": "艾蒂安·保罗·马利·拉莫特的出生地是哪里？",
+    "goldDocumentId": 39,
+    "goldChunkIds": [
+      1149
+    ],
+    "goldAnswers": [
+      "比利时迪南"
+    ]
+  },
+  {
+    "id": "DEV_55_QUERY_1",
+    "question": "1953年，艾蒂安·保罗·马利·拉莫特获得了什么奖？",
+    "goldDocumentId": 39,
+    "goldChunkIds": [
+      1149
+    ],
+    "goldAnswers": [
+      "法朗基奖"
+    ]
+  },
+  {
+    "id": "DEV_55_QUERY_2",
+    "question": "艾蒂安·拉莫特有哪些经典翻译？",
+    "goldDocumentId": 39,
+    "goldChunkIds": [
+      1151
+    ],
+    "goldAnswers": [
+      "《首楞严三昧经》、《解深密经》、《维摩诘经》、无著的《摄大乘论》和世亲的《成业论》"
+    ]
+  },
+  {
+    "id": "DEV_56_QUERY_0",
+    "question": "以仁王是日本什么时代的人？",
+    "goldDocumentId": 40,
+    "goldChunkIds": [
+      1153
+    ],
+    "goldAnswers": [
+      "平安时代"
+    ]
+  },
+  {
+    "id": "DEV_56_QUERY_1",
+    "question": "以仁王是谁的儿子？",
+    "goldDocumentId": 40,
+    "goldChunkIds": [
+      1153
+    ],
+    "goldAnswers": [
+      "后白河天皇"
+    ]
+  },
+  {
+    "id": "DEV_56_QUERY_2",
+    "question": "以仁王为什么没当上六条天皇的太子？",
+    "goldDocumentId": 40,
+    "goldChunkIds": [
+      1154
+    ],
+    "goldAnswers": [
+      "由于建春门院的作梗而作罢。",
+      "建春门院的作梗"
+    ]
+  },
+  {
+    "id": "DEV_56_QUERY_3",
+    "question": "以仁王有什么才能？",
+    "goldDocumentId": 40,
+    "goldChunkIds": [
+      1154
+    ],
+    "goldAnswers": [
+      "擅于创作和歌和吹笛，且能写一手好字。",
+      "擅于创作和歌和吹笛，且能写一手好字"
+    ]
+  },
+  {
+    "id": "DEV_57_QUERY_0",
+    "question": "长鼻王是什么东西的名称？",
+    "goldDocumentId": 41,
+    "goldChunkIds": [
+      1160
+    ],
+    "goldAnswers": [
+      "一种膨化夹心卷的商标名",
+      "膨化夹心卷"
+    ]
+  },
+  {
+    "id": "DEV_57_QUERY_1",
+    "question": "长鼻王是由哪个公司生产的？",
+    "goldDocumentId": 41,
+    "goldChunkIds": [
+      1160
+    ],
+    "goldAnswers": [
+      "长鼻王食品有限公司",
+      "嘉兴长鼻王食品有限公司"
+    ]
+  },
+  {
+    "id": "DEV_57_QUERY_2",
+    "question": "长鼻王系列产品有哪几种口味？",
+    "goldDocumentId": 41,
+    "goldChunkIds": [
+      1160
+    ],
+    "goldAnswers": [
+      "蛋黄（黄色）、柠檬（绿色）、椰子、草莓（粉色）四种口味",
+      "蛋黄（黄色）、柠檬（绿色）、椰子、草莓（粉色）"
+    ]
+  },
+  {
+    "id": "DEV_57_QUERY_3",
+    "question": "长鼻王的配料表中有哪些东西？",
+    "goldDocumentId": 41,
+    "goldChunkIds": [
+      1161
+    ],
+    "goldAnswers": [
+      "大米、食用植物油、玉米、白砂糖、蛋黄粉、全脂奶粉、大豆蛋白粉、葡萄糖、酱油粉、食品添加剂（食用香料）",
+      "大米、食用植物油、玉米、白砂糖、蛋黄粉、全脂奶粉、大豆蛋白粉、葡萄糖、酱油粉、食品添加剂（食用香料）。"
+    ]
+  },
+  {
+    "id": "DEV_58_QUERY_0",
+    "question": "王处直的字是什么？",
+    "goldDocumentId": 42,
+    "goldChunkIds": [
+      1163
+    ],
+    "goldAnswers": [
+      "允明"
+    ]
+  }
+]
