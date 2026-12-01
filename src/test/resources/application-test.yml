@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:rayagent_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-h2.sql
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: cn.ray.agent.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+auth:
+  token-required: false
+
+embedding:
+  local-fallback: true
+
+kb:
+  ingestion:
+    storage-path: ./target/test-kb-sources
+

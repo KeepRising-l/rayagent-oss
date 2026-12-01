@@ -1,0 +1,97 @@
+server:
+  port: 9090
+
+spring:
+  config:
+    import: optional:classpath:application-local.yml
+  datasource:
+    # reWriteBatchedInserts=true：将批量 INSERT 合并为单条多值语句，大幅减少分块入库网络往返
+    url: jdbc:postgresql://localhost:5432/ragdb?reWriteBatchedInserts=true
+    username: ${PG_USERNAME:postgres}
+    password: ${PG_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:rayagent}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        # 手动 ACK：业务落库提交成功后才确认，防止进程崩溃丢消息
+        acknowledge-mode: manual
+        prefetch: 1
+        default-requeue-rejected: false
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 22MB
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: cn.ray.agent.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+# 大模型配置（OpenAI Chat Completions 兼容协议，如 DeepSeek / Qwen / SiliconFlow）
+llm:
+  base-url: ${LLM_API_URL:https://api.deepseek.com}
+  api-key: ${LLM_API_KEY:}
+  model: ${LLM_MODEL:deepseek-chat}
+  temperature: 0.5
+  max-tokens: 2048
+  timeout-seconds: 90
+
+# Embedding 向量模型配置
+embedding:
+  api-url: ${EMBEDDING_API_URL:https://api.siliconflow.cn/v1/embeddings}
+  api-key: ${SILICONFLOW_API_KEY:}
+  model: ${EMBEDDING_MODEL:BAAI/bge-m3}
+  local-fallback: ${EMBEDDING_LOCAL_FALLBACK:false}
+
+# Tavily 联网搜索配置
+search:
+  tavily:
+    url: ${TAVILY_API_URL:https://api.tavily.com/search}
+    api-key: ${TAVILY_API_KEY:}
+    max-results: 5
+    timeout-seconds: 8
+
+# Agent 执行控制（步数上限与滑动窗口条数）
+agent:
+  max-steps: 6
+  history-limit: 10
+
+# RAG 混合检索配置
+rag:
+  candidate-k: 12
+  top-k: 5
+  min-score: 0.45
+
+# 知识库异步入库配置
+kb:
+  max-file-size: 20971520
+  max-documents-per-user: 20
+  ingestion:
+    storage-path: ${KB_STORAGE_PATH:./data/kb-sources}
+    max-attempts: 3
+    lease-seconds: 900
+    retry-delay-seconds: 30
+    dispatch-interval-ms: 3000
+
+# 极简登录开关（生产为 true，本地调试接口可临时设 false）
+auth:
+  token-required: ${AUTH_TOKEN_REQUIRED:true}
+  cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
+
+logging:
+  level:
+    cn.ray.agent: INFO

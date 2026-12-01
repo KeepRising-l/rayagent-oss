@@ -86,3 +86,8 @@ scripts/build-apk.ps1
 /data/assistant-avatars/
 /data/user-avatars/
 /data/persona-memory/
+
+# 本地核心链路实战学习指南（不污染开源远端）
+/docs/
+PLAN-*.md
+

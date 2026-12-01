@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.DocumentMapper">
+
+    <insert id="insertDocument" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO document (user_id, title, file_name, tag, status, processing_started_at,
+                              doc_weight, doc_type, ingest_version, is_deleted)
+        VALUES (#{userId}, #{title}, #{fileName}, #{tag}, #{status}, CURRENT_TIMESTAMP,
+                1.0, 'PLAIN_TEXT', #{ingestVersion}, FALSE)
+    </insert>
+
+    <select id="findById" resultType="cn.ray.agent.entity.DocumentEntity">
+        SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
+               error_message, full_text, char_count, doc_weight, doc_type, ingest_version, is_deleted,
+               created_at, updated_at
+        FROM document
+        WHERE id = #{id} AND is_deleted = FALSE
+    </select>
+
+    <select id="findByIdIncludingDeleted" resultType="cn.ray.agent.entity.DocumentEntity">
+        SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
+               error_message, full_text, char_count, doc_weight, doc_type, ingest_version, is_deleted,
+               created_at, updated_at
+        FROM document
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByUserIdAndTitle" resultType="cn.ray.agent.entity.DocumentEntity">
+        SELECT id, user_id, title, file_name, tag, status, ingest_version, is_deleted, created_at, updated_at
+        FROM document
+        WHERE user_id = #{userId} AND title = #{title} AND is_deleted = FALSE
+        LIMIT 1
+    </select>
+
+    <select id="countActiveByUserId" resultType="long">
+        SELECT COUNT(*)
+        FROM document
+        WHERE user_id = #{userId} AND is_deleted = FALSE AND status != 'FAILED'
+    </select>
+
+    <select id="countPageByUserId" resultType="long">
+        SELECT COUNT(*)
+        FROM document
+        WHERE user_id = #{userId}
+          AND is_deleted = FALSE
+          <if test="keyword != null and keyword != ''">
+              AND LOWER(title) LIKE CONCAT('%', LOWER(#{keyword}), '%')
+          </if>
+    </select>
+
+    <select id="findPageByUserId" resultType="cn.ray.agent.entity.DocumentEntity">
+        SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
+               error_message, char_count, doc_weight, doc_type, ingest_version, created_at, updated_at
+        FROM document
+        WHERE user_id = #{userId}
+          AND is_deleted = FALSE
+          <if test="keyword != null and keyword != ''">
+              AND LOWER(title) LIKE CONCAT('%', LOWER(#{keyword}), '%')
+          </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listDistinctTagsByUserId" resultType="java.lang.String">
+        SELECT DISTINCT tag
+        FROM document
+        WHERE user_id = #{userId} AND is_deleted = FALSE AND tag IS NOT NULL AND tag != ''
+        ORDER BY tag ASC
+    </select>
+
+    <update id="prepareForIngest">
+        UPDATE document
+        SET file_name = #{fileName},
+            tag = COALESCE(#{tag}, tag),
+            status = #{status},
+            processing_started_at = CURRENT_TIMESTAMP,
+            processing_finished_at = NULL,
+            error_message = NULL,
+            ingest_version = ingest_version + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND is_deleted = FALSE
+    </update>
+
+    <update id="markReady">
+        UPDATE document
+        SET status = 'READY',
+            full_text = #{fullText},
+            char_count = #{charCount},
+            doc_type = #{docType},
+            processing_finished_at = CURRENT_TIMESTAMP,
+            error_message = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND ingest_version = #{expectedVersion}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="markFailed">
+        UPDATE document
+        SET status = 'FAILED',
+            error_message = #{errorMessage},
+            processing_finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND ingest_version = #{expectedVersion}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="softDelete">
+        UPDATE document
+        SET is_deleted = TRUE, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = FALSE
+    </update>
+
+</mapper>

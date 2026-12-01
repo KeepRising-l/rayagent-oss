@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.SessionMessageMapper">
+
+    <insert id="insertSession" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO chat_session (user_id, mode, title, scope_tag, status)
+        VALUES (#{userId}, #{mode}, #{title}, #{scopeTag}, #{status})
+    </insert>
+
+    <select id="findSessionByIdAndUserId" resultType="cn.ray.agent.entity.ChatSession">
+        SELECT id, user_id, mode, title, scope_tag, status, created_at, updated_at
+        FROM chat_session
+        WHERE id = #{id} AND user_id = #{userId} AND status != 'DELETED'
+    </select>
+
+    <select id="listSessionsByUser" resultType="cn.ray.agent.entity.ChatSession">
+        SELECT id, user_id, mode, title, scope_tag, status, created_at, updated_at
+        FROM chat_session
+        WHERE user_id = #{userId}
+          AND status != 'DELETED'
+          <if test="mode != null and mode != ''">
+              AND LOWER(mode) = LOWER(#{mode})
+          </if>
+        ORDER BY updated_at DESC, id DESC
+    </select>
+
+    <update id="updateTitleIfDefault">
+        UPDATE chat_session
+        SET title = #{title}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND title = '新会话'
+    </update>
+
+    <update id="updateTitle">
+        UPDATE chat_session
+        SET title = #{title}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId} AND status != 'DELETED'
+    </update>
+
+    <update id="updateStatus">
+        UPDATE chat_session
+        SET status = #{status}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="touchSession">
+        UPDATE chat_session SET updated_at = CURRENT_TIMESTAMP WHERE id = #{id}
+    </update>
+
+    <insert id="insertMessage" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO chat_message (session_id, user_id, role, content, status, citations)
+        VALUES (#{sessionId}, #{userId}, #{role}, #{content}, #{status}, CAST(#{citations} AS jsonb))
+    </insert>
+
+    <select id="listMessagesBySession" resultType="cn.ray.agent.entity.ChatMessageEntity">
+        SELECT id, session_id, user_id, role, content, status,
+               CAST(citations AS VARCHAR) AS citations, created_at
+        FROM chat_message
+        WHERE session_id = #{sessionId}
+        ORDER BY id ASC
+    </select>
+
+    <select id="listRecentDoneMessagesBefore" resultType="cn.ray.agent.entity.ChatMessageEntity">
+        SELECT id, session_id, user_id, role, content, status,
+               CAST(citations AS VARCHAR) AS citations, created_at
+        FROM chat_message
+        WHERE session_id = #{sessionId}
+          AND id &lt; #{beforeMessageId}
+          AND status = 'DONE'
+          AND role IN ('USER', 'ASSISTANT')
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

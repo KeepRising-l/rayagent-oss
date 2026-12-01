@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.IngestionTaskMapper">
+
+    <sql id="TaskColumns">
+        CAST(id AS VARCHAR) AS id,
+        document_id,
+        user_id,
+        document_version,
+        storage_key,
+        file_name,
+        tag,
+        status,
+        attempts,
+        publish_attempts,
+        next_attempt_at,
+        published_at,
+        CAST(lease_token AS VARCHAR) AS lease_token,
+        lease_until,
+        error_message,
+        finished_at,
+        created_at,
+        updated_at
+    </sql>
+
+    <insert id="insertTask">
+        INSERT INTO document_ingestion_task
+            (id, document_id, user_id, document_version, storage_key, file_name, tag, status, next_attempt_at)
+        VALUES
+            (CAST(#{id} AS uuid), #{documentId}, #{userId}, #{documentVersion},
+             #{storageKey}, #{fileName}, #{tag}, 'PENDING', #{nextAttemptAt})
+    </insert>
+
+    <select id="findById" resultType="cn.ray.agent.entity.IngestionTaskEntity">
+        SELECT <include refid="TaskColumns"/>
+        FROM document_ingestion_task
+        WHERE id = CAST(#{id} AS uuid)
+    </select>
+
+    <select id="findLatestByDocumentId" resultType="cn.ray.agent.entity.IngestionTaskEntity">
+        SELECT <include refid="TaskColumns"/>
+        FROM document_ingestion_task
+        WHERE document_id = #{documentId} AND user_id = #{userId}
+        ORDER BY document_version DESC
+        LIMIT 1
+    </select>
+
+    <update id="cancelActiveForDocument">
+        UPDATE document_ingestion_task
+        SET status = 'CANCELLED', lease_token = NULL, lease_until = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE document_id = #{documentId}
+          AND status IN ('PENDING', 'PUBLISHED', 'PROCESSING')
+    </update>
+
+    <select id="findPublishableTasks" resultType="cn.ray.agent.entity.IngestionTaskEntity">
+        SELECT <include refid="TaskColumns"/>
+        FROM document_ingestion_task
+        WHERE (status = 'PENDING' AND next_attempt_at &lt;= #{now})
+           OR (status = 'PUBLISHED' AND published_at &lt; #{republishBefore})
+        ORDER BY created_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markPublished">
+        UPDATE document_ingestion_task
+        SET status = 'PUBLISHED',
+            publish_attempts = publish_attempts + 1,
+            published_at = #{now},
+            updated_at = #{now}
+        WHERE id = CAST(#{id} AS uuid)
+          AND status IN ('PENDING', 'PUBLISHED')
+    </update>
+
+    <update id="markPublishFailed">
+        UPDATE document_ingestion_task
+        SET publish_attempts = publish_attempts + 1,
+            next_attempt_at = #{nextAttemptAt},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PENDING'
+    </update>
+
+    <update id="claimTask">
+        UPDATE document_ingestion_task
+        SET status = 'PROCESSING',
+            attempts = attempts + 1,
+            lease_token = CAST(#{leaseToken} AS uuid),
+            lease_until = #{leaseUntil},
+            updated_at = #{now}
+        WHERE id = CAST(#{id} AS uuid)
+          AND status IN ('PENDING', 'PUBLISHED')
+          AND next_attempt_at &lt;= #{now}
+    </update>
+
+    <update id="completeTask">
+        UPDATE document_ingestion_task
+        SET status = 'SUCCEEDED',
+            lease_token = NULL,
+            lease_until = NULL,
+            error_message = NULL,
+            finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PROCESSING'
+          AND lease_token = CAST(#{leaseToken} AS uuid)
+    </update>
+
+    <update id="scheduleRetry">
+        UPDATE document_ingestion_task
+        SET status = 'PENDING',
+            lease_token = NULL,
+            lease_until = NULL,
+            next_attempt_at = #{nextAttemptAt},
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PROCESSING'
+          AND lease_token = CAST(#{leaseToken} AS uuid)
+    </update>
+
+    <update id="failTask">
+        UPDATE document_ingestion_task
+        SET status = 'FAILED',
+            lease_token = NULL,
+            lease_until = NULL,
+            error_message = #{errorMessage},
+            finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PROCESSING'
+          AND lease_token = CAST(#{leaseToken} AS uuid)
+    </update>
+
+    <update id="cancelTask">
+        UPDATE document_ingestion_task
+        SET status = 'CANCELLED',
+            lease_token = NULL,
+            lease_until = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+    </update>
+
+    <select id="findExpiredProcessingTasks" resultType="cn.ray.agent.entity.IngestionTaskEntity">
+        SELECT <include refid="TaskColumns"/>
+        FROM document_ingestion_task
+        WHERE status = 'PROCESSING' AND lease_until &lt; #{now}
+    </select>
+
+    <update id="resetExpiredTaskToPending">
+        UPDATE document_ingestion_task
+        SET status = 'PENDING',
+            lease_token = NULL,
+            lease_until = NULL,
+            next_attempt_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PROCESSING'
+          AND lease_until = #{leaseUntil}
+    </update>
+
+    <update id="markExpiredTaskFailed">
+        UPDATE document_ingestion_task
+        SET status = 'FAILED',
+            lease_token = NULL,
+            lease_until = NULL,
+            error_message = #{errorMessage},
+            finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = CAST(#{id} AS uuid)
+          AND status = 'PROCESSING'
+          AND lease_until = #{leaseUntil}
+    </update>
+
+</mapper>

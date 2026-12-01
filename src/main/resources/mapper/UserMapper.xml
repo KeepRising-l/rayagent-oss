@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.UserMapper">
+
+    <select id="findById" resultType="cn.ray.agent.entity.SysUser">
+        SELECT id, username, email, password_hash, status, created_at, updated_at
+        FROM sys_user
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByAccount" resultType="cn.ray.agent.entity.SysUser">
+        SELECT id, username, email, password_hash, status, created_at, updated_at
+        FROM sys_user
+        WHERE username = #{account} OR email = #{account}
+        LIMIT 1
+    </select>
+
+    <insert id="insertToken">
+        INSERT INTO login_token (token_hash, user_id, expires_at)
+        VALUES (#{tokenHash}, #{userId}, #{expiresAt})
+    </insert>
+
+    <select id="findValidUserIdByTokenHash" resultType="java.lang.Long">
+        SELECT t.user_id
+        FROM login_token t
+        JOIN sys_user u ON u.id = t.user_id
+        WHERE t.token_hash = #{tokenHash}
+          AND t.expires_at &gt; #{now}
+          AND u.status = 'ACTIVE'
+    </select>
+
+    <delete id="deleteToken">
+        DELETE FROM login_token WHERE token_hash = #{tokenHash}
+    </delete>
+
+</mapper>
