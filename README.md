@@ -1,145 +1,185 @@
-# RayAgent · 个人知识库与 ReAct 智能助手
+# RayAgent — 可溯源混合检索与 ReAct 智能体引擎
 
-RayAgent 面向可控执行与混合检索，支持多格式文档异步入库、带引用的知识库问答与联网工具调用。后端采用 Java 17、Spring Boot 3.3.4 和三个 Maven 模块（`ray-agent-domain`、`ray-agent-application`、`ray-agent-runtime`），前端采用 Vue 3，业务数据与向量存储于 PostgreSQL + pgvector，文档后台任务通过 RabbitMQ 调度。
+基于 **Java 17 + Spring Boot 3.3 + MyBatis + PostgreSQL（pgvector）+ RabbitMQ** 实现的流式多工具 Agent 与知识库问答引擎。
 
-## 主要能力
+项目采用**精简单模块架构**，去除黑盒框架与冗余抽象，使用原生 JDK `HttpClient`、`SseEmitter`、`CompletableFuture` 与传统 MyBatis XML，完整打通以下四条核心工程链路：
 
-| 能力 | 当前实现 |
-| --- | --- |
-| 文档入库 | MD、TXT、PDF、DOCX 解析；自适应分块、批量向量化；数据库持久化任务、RabbitMQ 投递、租约续期与重试 |
-| 混合检索 | 向量与 BM25 并行召回、RRF 排名融合、多维规则精排；检索受用户与标签作用域约束 |
-| 多轮追问 | 保存会话来源、主题和当前文档；多文档指代先澄清，选定对象后收窄检索 |
-| ReAct 执行 | 多步工具循环，同一步多工具并发执行，结果按原调用顺序回填；单工具超时作为工具错误交给模型 |
-| 执行治理 | 模型及工具次数预算、总耗时预算、取消传播、SSE 请求标识与结构化运行日志 |
-| 业务闭环 | 搜索结果经确认写回、长期记忆、单文档长上下文精读、用户与管理员功能 |
-| 模型配置 | 用户自带兼容模型服务的 Base URL、Key、模型名；Key 加密存储，出站地址受策略约束 |
+1. **流式 Agent 编排**：原生 SSE 增量解析与断连取消、步数受控 ReAct 循环、超步禁工具强制收口、滑动窗口与 JSONB 持久化。
+2. **可靠异步入库**：本地消息表（Outbox）+ RabbitMQ 发布确认、短事务拆分、乐观锁租约（`lease_token`）与版本号（`ingest_version`）防覆盖。
+3. **混合检索与溯源防幻觉**：`pgvector` 语义 + PostgreSQL 倒排表 BM25 双路并行召回（异常降级）、RRF（`k=60`）融合、Bigram 轻量重排、指代改写、零命中短路与拒答探测。
+4. **离线消融评测**：基于公开中文阅读理解数据集 CMRC 2018（150 题）的四路对照评测，支持 `mvn test` 一键复现并输出 Markdown 评测报告。
 
-### 模式与信息来源
+---
 
-| 请求模式 | 行为 |
-| --- | --- |
-| `auto` | 结合本轮指令和有界会话状态确定来源；私有资料问题走固定 RAG，公开问题由 ReAct 决定是否搜索，来源冲突先澄清 |
-| `kb` | 在本人指定作用域内执行固定 RAG，不调用公网搜索工具 |
-| `agent` | 使用普通 ReAct，可调用联网搜索，不自动检索私有知识库 |
-| `direct` | 不开放联网搜索，直接生成回答 |
-
-“不要联网”会收紧本轮搜索权限。显式保存记忆请求使用单独的受限工具路径。知识库模式仍可能调用外部 Embedding 和回答模型服务，是否完全离线取决于部署配置。
-
-`RagSearchTool` 与多跳装配测试已经存在，默认聊天入口尚未挂载该工具。当前知识库聊天仍是固定 RAG，AUTO 也没有在同一轮里自主混合私有检索和公网搜索。
-
-## 架构与一次请求
+## 系统架构
 
 ```mermaid
 flowchart LR
-    UI["Vue 3 页面"] --> HTTP["trigger：HTTP / SSE / 鉴权"]
-    HTTP --> Chat["application：聊天编排与来源路由"]
-    Chat --> KB["domain：固定 RAG"]
-    Chat --> React["domain：ReAct 工具循环"]
-    KB --> Recall["向量 + BM25 → RRF → 规则精排"]
-    React --> Tools["联网搜索 / 受限记忆工具"]
-    Recall --> Infra["infrastructure：数据库与外部服务适配"]
-    Tools --> Infra
-    Chat --> Save["消息、引用与会话状态持久化"]
+    Client["Client / Vue 3"] -->|POST /api/chat/stream| Chat["ChatController & ChatService<br/>SSE 透传 / AtomicBoolean 取消"]
+    Chat -->|mode=agent| ReAct["ReActAgentService<br/>有界循环 + 超步收口"]
+    ReAct --> LLM["LlmClient<br/>原生 HttpClient SSE 解析"]
+    ReAct --> Tools["WebSearchTool<br/>Tavily 联网搜索"]
+
+    Chat -->|mode=kb| RAG["RagChatService<br/>指代改写 / 零命中短路 / 拒答探测"]
+    RAG --> Hybrid["HybridRetriever<br/>CompletableFuture 并行召回 + RRF(k=60)"]
+    Hybrid --> Dense["pgvector HNSW<br/>余弦向量检索"]
+    Hybrid --> Sparse["Bm25Searcher<br/>倒排表算分 + Top-K 回表"]
+    Hybrid --> Rerank["ChunkReranker<br/>Bigram 轻量精排"]
+
+    Client -->|POST /api/kb/upload| Upload["KbController & IngestionService<br/>本地存文件 + 短事务写 Outbox"]
+    Upload -->|Scheduled + Broker Confirm| MQ["RabbitMQ<br/>手动 ACK + 死信队列"]
+    MQ --> Consumer["IngestionMqListener<br/>抢租约 -> 事务外 Tika/Embedding -> 核版本提交"]
+    Consumer --> PG[("PostgreSQL 16 + pgvector<br/>8 张核心表 / MyBatis XML")]
+    Dense --> PG
+    Sparse --> PG
+    Chat --> PG
 ```
 
-三个后端模块分别为 `ray-agent-domain`、`ray-agent-application`、`ray-agent-runtime`（按领域规则 ← 用例编排 ← 外部接入与运行收敛）。
+---
 
-## 本地启动
+## 核心链路设计亮点
 
-在仓库根目录执行命令。需要 JDK 17+、Maven、PostgreSQL（启用 pgvector）和 RabbitMQ。只运行使用替身的单元测试时，不需要启动这些外部服务。
+| 核心链路 | 关键实现 | 解决的工程问题 |
+| :--- | :--- | :--- |
+| **SSE 流式 ReAct Agent** | 原生 `HttpClient` 逐行解析 OpenAI `data:` 帧 + `SseEmitter`（禁用 `X-Accel-Buffering`）+ `AtomicBoolean` 取消信号；`maxSteps` 有界循环与超步空工具列表兜底 | 防止大模型无限调工具烧光 Token；前端断开连接时第一时间中止上游推理；Nginx 反代下避免缓冲导致打字机失效 |
+| **Outbox 异步入库** | 源文件落盘后在短事务内同库写入 `document` 与 `document_ingestion_task`；定时扫描 + RabbitMQ Correlated Confirm 投递；消费端**事务外**执行 Apache Tika 解析与批量 Embedding，提交前校验 `lease_token` 与 `ingest_version` | 避免事务内发 MQ 拖死连接或提交后宕机丢任务；防止 3~15s 长耗时 I/O 占满数据库连接池；在 At-Least-Once 投递和同名覆盖场景下杜绝重复写入与旧任务覆盖新文档 |
+| **混合检索与防幻觉** | `CompletableFuture` 并行执行 `pgvector` 与 BM25 召回（单路异常自动降级）；RRF（`1/(60+rank)`）无量纲融合 + Bigram 精排；BM25 先按 `COUNT(DISTINCT chunk_id)` 聚合算分取 Top-K 再回表；零命中直接短路、生成后校验拒答以清除无效引用 | 兼顾语义泛化与专有名词/错误码精确匹配；消除向量余弦分与 BM25 分数量纲差异；避免检索为空时模型瞎编以及“嘴上拒答却附带引用卡片”的体验冲突 |
+| **离线消融评测** | 在 CMRC 2018 评测子集（42 篇 / 168 分块 / 150 题）上自动化跑通四路对照，计算 `Hit@1`、`Hit@3`、`Hit@5`、`MRR@5`、`NDCG@5` | 用可复现的量化指标验证混合检索与重排的真实增益，而不是靠主观体感调参 |
 
-默认数据库为 `localhost:5432/ragdb`、用户 `postgres`；RabbitMQ 为 `localhost:5672`、用户 `rayagent`、虚拟主机 `/`，需预先创建对应用户并授权。数据库扩展与表结构见 [schema.sql](ray-agent-runtime/src/main/resources/schema.sql)。
+---
 
-1. 配置服务连接和应用密钥。以下占位值需要替换，仅保留在本地环境中。
+## CMRC 2018 离线四路消融评测结果
 
-```powershell
-$env:PG_PASSWORD = '<数据库口令>'
-$env:RABBITMQ_PASSWORD = '<RabbitMQ 口令>'
-$env:APP_CRYPTO_SECRET = '<稳定保存的应用加密主密钥>'
-$env:SILICONFLOW_API_KEY = '<Embedding 服务 Key>'
-# 需要联网搜索时配置
-$env:TAVILY_API_KEY = '<Tavily Key>'
+基于 [eval/rag/cmrc2018](eval/rag/cmrc2018)（42 篇文档 / 168 个分块 / 150 条评测问题），运行 `mvn test -Dtest=Cmrc2018AblationEvaluationTest` 即可一键复现以下实测数据（自动生成报告至 `target/evaluation/cmrc2018-ablation.md`）：
+
+| 检索方案 | Hit@1 | Hit@3 | Hit@5 | MRR@5 | NDCG@5 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Dense-Only（纯向量） | 65.33% | 95.33% | 98.67% | 0.7947 | 0.8436 |
+| BM25-Only（纯关键词） | 74.67% | 97.33% | 99.33% | 0.8572 | 0.8922 |
+| Hybrid-RRF（双路并行 + RRF） | 73.33% | 97.33% | 99.33% | 0.8513 | 0.8878 |
+| **Hybrid-RRF + Bigram Rerank（完整方案）** | **78.00%** | **98.67%** | **99.33%** | **0.8772** | **0.9072** |
+
+> 完整方案相比纯向量基线：**Hit@1 提升 +12.67pt**（`65.33% -> 78.00%`），**MRR@5 提升 +0.0825**（`0.7947 -> 0.8772`），**Hit@3 达到 98.67%**。
+
+---
+
+## 目录结构
+
+```text
+.
+├── pom.xml                                       # Spring Boot 3.3.4 + MyBatis 3.0.3 单模块配置
+├── src/main/java/cn/ray/agent/
+│   ├── controller/                               # Auth / Session / Chat(SSE) / Kb 接口入口
+│   ├── service/
+│   │   ├── chat/                                 # ChatService, ReActAgentService, WebSearchTool
+│   │   ├── kb/ingestion/                         # Outbox 异步入库、定时调度、MQ 监听、Tika 分块
+│   │   ├── kb/rag/                               # RagChatService, HybridRetriever, Bm25Searcher, ChunkReranker
+│   │   ├── kb/eval/                              # RagEvaluator 四路消融评测引擎
+│   │   ├── auth/ & session/                      # SHA-256 Token 登录态与会话消息管理
+│   ├── client/                                   # LlmClient(SSE), EmbeddingClient, TavilyClient
+│   ├── mapper/ & entity/                         # 6 个传统 MyBatis Mapper 接口与 7 个实体类
+│   ├── config/ & common/                         # 线程池、RabbitMQ 拓扑、统一鉴权与异常处理
+├── src/main/resources/
+│   ├── application.yml                           # 环境变量驱动配置
+│   ├── schema.sql                                # 8 张核心表 + HNSW / Outbox / BM25 索引 DDL
+│   └── mapper/*.xml                              # 6 个 MyBatis SQL 映射文件（零自定义 TypeHandler）
+├── src/test/java/cn/ray/agent/                   # H2 PostgreSQL 模式全链路单测/集成测与消融评测
+├── eval/rag/                                     # 离线检索语料与 CMRC 2018 评测子集
+├── deploy/                                       # PostgreSQL / RabbitMQ / systemd 部署模板
+└── ray-agent-fronted/                            # Vue 3 前端工程（独立 pnpm 构建）
 ```
 
-2. 打包并启动。仓库已包含前端静态产物，首次运行可以直接启动 JAR（由于打包会排除 `application-local.yml`，手动运行 JAR 时需通过 `--spring.config.additional-location` 显式加载本地配置）：
+---
 
-```powershell
-# 推荐：一键保活 WSL2 依赖、自检并启动（首次或改代码后可加 -Rebuild）
-powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1
+## 核心表结构（8 张表）
 
-# 或手动打包与启动
-mvn clean package '-DskipTests'
-java -jar ray-agent-runtime/target/ray-agent-runtime-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:ray-agent-runtime/src/main/resources/application-local.yml
+完整 DDL 见 [src/main/resources/schema.sql](src/main/resources/schema.sql)：
+
+| 表名 | 职责与核心索引 |
+| :--- | :--- |
+| `sys_user` / `login_token` | 用户账号与登录令牌（仅落库 Token 的 SHA-256 哈希，不存明文） |
+| `chat_session` / `chat_message` | 会话（`agent` / `kb` 模式、`scope_tag` 作用域）与消息记录（`citations JSONB` 持久化引用） |
+| `document` | 知识库文档主表（含 `status`、`ingest_version` 版本号与逻辑删除标记） |
+| `document_ingestion_task` | Outbox 本地消息表（`UNIQUE(document_id, document_version)`、投递调度索引、租约超时部分索引） |
+| `document_chunk` | 文档分块与 1024 维向量表（`USING hnsw (embedding vector_cosine_ops)`） |
+| `bm25_index` | BM25 倒排词项表（`idx_bm25_lookup(user_id, term, tf DESC)` 支持高效聚合与 Top-K 召回） |
+
+---
+
+## 核心 API 速览
+
+| 模块 | 方法与路径 | 说明 |
+| :--- | :--- | :--- |
+| **认证** | `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me` | 登录签发 Bearer Token、注销与身份查询 |
+| **会话** | `POST/GET /api/sessions`、`GET /api/sessions/{id}/messages`、`PATCH/DELETE /api/sessions/{id}` | 会话创建（指定 `mode` 与 `scopeTag`）、历史消息查询、重命名与删除 |
+| **流式对话** | `POST /api/chat/stream` | SSE 流式对话（`mode`: `agent` 联网 ReAct / `kb` 知识库混合 RAG） |
+| **知识库** | `POST /api/kb/upload`、`GET /api/kb/ingestion-tasks/{taskId}`、`GET /api/kb/documents`、`GET /api/kb/tags`、`DELETE /api/kb/documents/{id}` | 上传 `pdf/docx/txt/md`（支持 `overwrite=true` 覆盖）、轮询异步入库任务、分页列表与删除 |
+
+---
+
+## 快速开始
+
+### 1. 零外部依赖一键跑通全部测试与消融评测（推荐）
+
+测试套件使用 **H2（PostgreSQL 兼容模式）** 与可控替身，无需启动 PostgreSQL、RabbitMQ 或配置外部 API Key，克隆后可直接验证全部 4 条核心链路与 CMRC 2018 消融指标：
+
+```bash
+# 运行全部 11 项测试（含 SSE 流解析、MyBatis Mapper、ReAct、Outbox 入库、Hybrid RAG 与 CMRC2018 评测）
+mvn test
+
+# 单独运行 CMRC 2018 四路消融评测并生成报告
+mvn test -Dtest=Cmrc2018AblationEvaluationTest
 ```
 
-3. 打开 `http://localhost:9090/`，通过注册或已有账号登录，在设置中填写文本生成模型的 Base URL、Key 和模型名。Embedding 与文本生成是两类配置。默认 Embedding 为 `BAAI/bge-m3`，当前向量列为 1024 维，更换模型需要同时核对向量维度与重建索引数据。
+### 2. 本地完整运行后端服务
 
-注册验证码需要配置 SMTP。演示账号脚本位于 [scripts/seed-demo.ps1](scripts/seed-demo.ps1)，只用于受控的本地演示环境。
+前置依赖：**JDK 17+**、**Maven 3.9+**、**PostgreSQL 15+（启用 `pgvector` 扩展）**、**RabbitMQ 3.12+**。
 
-### 常用配置
-
-| 环境变量 | 用途 / 默认值 |
-| --- | --- |
-| `SPRING_DATASOURCE_URL` / `SPRING_DATASOURCE_USERNAME` / `PG_PASSWORD` | 覆盖数据库连接 |
-| `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` / `RABBITMQ_VHOST` | 消息队列连接 |
-| `APP_CRYPTO_SECRET` | 用户模型 Key 的加密主密钥，未配置时不能保存新 Key |
-| `SILICONFLOW_API_KEY` | 默认 Embedding 服务凭据 |
-| `TAVILY_API_KEY` | 联网搜索凭据 |
-| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` | 验证码邮件服务 |
-| `KB_STORAGE_PATH` | 入库源文件目录，默认 `./data/kb-sources`，部署时需持久化并备份 |
-| `AGENT_EXECUTION_MAX_MODEL_CALLS` | 每次执行最多 10 次模型调用 |
-| `AGENT_EXECUTION_MAX_TOOL_CALLS` | 每次执行最多 6 次工具调用 |
-| `AGENT_EXECUTION_TIMEOUT_SECONDS` | 从统一执行入口计时，默认 90 秒 |
-| `LLM_ALLOWED_HOSTS` / `LLM_ALLOWED_PORTS` | 扩充模型服务出站地址与端口范围 |
-| `LLM_ALLOW_PRIVATE_ENDPOINTS` | 默认 `false`，本地中转开发按需显式开启 |
-
-默认单文件上限为 20MB，每用户文档上限为 20 篇。完整配置以 [application.yml](ray-agent-runtime/src/main/resources/application.yml) 为准。
-
-本地覆盖模板为 [config/application-local.yml.template](config/application-local.yml.template)，环境模板为 [config/env.example.ps1](config/env.example.ps1)。本地配置已被 Git 忽略，应用 JAR 打包配置也排除 `application-local.yml`。运行打包后的 JAR 时建议通过环境变量或外部配置提供参数。Linux 生产部署参考见 [deploy/README.md](deploy/README.md)。
-
-## 前端开发与打包
-
-前端目录名为 `ray-agent-fronted`，独立使用 pnpm 构建，不属于 Maven 模块。
+1. 创建 PostgreSQL 数据库（默认 `ragdb`）并安装 `pgvector`，应用启动时会自动执行 [schema.sql](src/main/resources/schema.sql)。
+2. 配置环境变量（或复制 [config/application-local.yml.template](config/application-local.yml.template) 为 `src/main/resources/application-local.yml`）：
 
 ```powershell
-Push-Location ray-agent-fronted
+$env:PG_USERNAME = 'postgres'
+$env:PG_PASSWORD = '<PostgreSQL 密码>'
+$env:RABBITMQ_USERNAME = 'rayagent'
+$env:RABBITMQ_PASSWORD = '<RabbitMQ 密码>'
+
+# OpenAI 兼容对话模型（如 DeepSeek / Qwen / SiliconFlow）
+$env:LLM_API_URL = 'https://api.deepseek.com'
+$env:LLM_API_KEY = '<LLM API Key>'
+$env:LLM_MODEL = 'deepseek-chat'
+
+# Embedding 模型（默认 1024 维 BAAI/bge-m3；本地纯调试可设 EMBEDDING_LOCAL_FALLBACK=true）
+$env:SILICONFLOW_API_KEY = '<Embedding API Key>'
+
+# 可选：Tavily 联网搜索（agent 模式调用 web_search 工具时使用）
+$env:TAVILY_API_KEY = '<Tavily API Key>'
+```
+
+3. 启动服务（默认监听 `http://localhost:9090`）：
+
+```bash
+mvn spring-boot:run
+# 或打包运行
+mvn clean package -DskipTests
+java -jar target/ray-agent-1.0.0-SNAPSHOT.jar
+```
+
+> 完整配置项见 [src/main/resources/application.yml](src/main/resources/application.yml)；本地调试接口时可临时设置 `AUTH_TOKEN_REQUIRED=false` 跳过 Token 校验。
+
+### 3. 前端开发（可选）
+
+前端位于 [ray-agent-fronted/](ray-agent-fronted/README.md)，独立使用 `pnpm` 构建（开发端口 `5173`，代理至 `9090`）：
+
+```bash
+cd ray-agent-fronted
 pnpm install --frozen-lockfile
 pnpm dev
-Pop-Location
 ```
 
-开发地址为 `http://localhost:5173`，请求代理到 9090 后端。修改前端后，在前端目录执行以下命令，同步产物后重新打包 JAR。
-
-```powershell
-pnpm test
-pnpm build:sync
-```
-
-## 验证与评测
-
-```powershell
-# 后端自动化测试，包含固定语料离线评测
-mvn clean test '-Drag.eval=true' '-Drag.eval.split=all'
-
-# ReAct 并发、超时与生命周期
-mvn test '-Dtest=ReactLoopAgentUnitTest,ReactLoopAgentLifecycleTest' '-Dsurefire.failIfNoSpecifiedTests=false'
-
-# 离线检索对照
-./scripts/evaluation/run-rag-evaluation.ps1 -Split all
-```
-
-离线 RAG 数据集共 30 条问题，语义向量召回关闭、倒排索引由内存实现提供；另附 `CMRC 2018` 评测子集与消融脚本。运行方式与指标边界见 [评测说明](eval/rag/README.md) 与 [CMRC2018 评测说明](eval/rag/cmrc2018/README.md)。
-
-## 项目入口与当前边界
-
-- [前端说明](ray-agent-fronted/README.md)：前端目录结构、本地开发与单包构建同步。
-- [部署指南](deploy/README.md)：PostgreSQL + pgvector、RabbitMQ、systemd 与 Nginx SSE 反代部署模板。
-- [RAG 评测说明](eval/rag/README.md)：离线与实测评测数据集及复现方式。
-
-项目以模块化单体交付，尚无大规模真实流量、高可用或生产容量的验证结论。语义召回依赖有效的 Embedding 配置，前端已支持单条回答的折叠式执行轨迹（路由、工具、耗时与请求 ID）展示。
+---
 
 ## 致谢与开源协议
 
-- **致谢**：本项目的 ReAct 执行循环与模块化领域分层设计，部分受到 Java Agent 社区架构实践（包括 `deepseek-harness-java` 等项目设计思路）的启发，在此致谢；全部业务代码均围绕个人知识库与 RAG 场景独立实现与重构。
 - **代码协议**：本项目源代码采用 [MIT License](LICENSE) 开源。
-- **评测数据声明**：`eval/rag/cmrc2018/` 目录包含从公开数据集 **CMRC 2018**（EMNLP 2019，`ymcui/cmrc2018` dev 集）抽取的评测子集，该目录数据单独遵循 **CC-BY-SA-4.0** 协议，使用与再分发请保留原数据集署名。
+- **评测数据声明**：`eval/rag/cmrc2018/` 包含从公开数据集 **CMRC 2018**（EMNLP 2019，`ymcui/cmrc2018` dev 集）抽取的评测子集，该目录数据单独遵循 **CC-BY-SA-4.0** 协议，使用与再分发请保留原数据集署名。
