@@ -22,6 +22,9 @@ public class DocumentChunkEntity {
     private Integer startOffset;
     private Integer endOffset;
     private String chunkType;
+    /** 预计算的分块有效分词总数 SUM(tf)，避免检索期重复全扫 bm25_index 做 GROUP BY chunk_id */
+    @Builder.Default
+    private Integer tokenCount = 0;
     private String metadata;
     private LocalDateTime createdAt;
 

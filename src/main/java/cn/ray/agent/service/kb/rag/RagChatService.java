@@ -1,6 +1,7 @@
 package cn.ray.agent.service.kb.rag;
 
 import cn.ray.agent.client.LlmClient;
+import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.entity.ChatMessageEntity;
 import cn.ray.agent.model.LlmMessage;
 import cn.ray.agent.model.RagChunk;
@@ -49,7 +50,11 @@ public class RagChatService {
     @Value("${rag.min-score:0.45}")
     private double minScore;
 
-    public record RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed) {}
+    public record RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed, int totalTokens) {
+        public RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed) {
+            this(content, citations, missed, 0);
+        }
+    }
 
     public RagReply answer(Long userId,
                            Long sessionId,
@@ -58,6 +63,17 @@ public class RagChatService {
                            String question,
                            Consumer<String> onDelta,
                            AtomicBoolean cancelled) {
+        return answer(userId, sessionId, currentMessageId, scopeTag, question, onDelta, new StreamCancelToken(cancelled));
+    }
+
+    public RagReply answer(Long userId,
+                           Long sessionId,
+                           Long currentMessageId,
+                           String scopeTag,
+                           String question,
+                           Consumer<String> onDelta,
+                           StreamCancelToken cancelToken) {
+        StreamCancelToken token = cancelToken == null ? new StreamCancelToken() : cancelToken;
         // 1. 多轮省略追问指代消解（如上一轮问“RabbitMQ 死信队列”，这一轮只问“它怎么配？” -> 改写为“RabbitMQ 死信队列怎么配置”）
         String retrievalQuery = rewriteIfFollowup(sessionId, currentMessageId, question);
 
@@ -70,7 +86,7 @@ public class RagChatService {
 
         // 3. 零命中短路拦截：不调大模型，彻底杜绝无依据瞎编
         if (topChunks.isEmpty()) {
-            if (onDelta != null && !cancelled.get()) {
+            if (onDelta != null && !token.isCancelled()) {
                 onDelta.accept(NO_HIT_MESSAGE);
             }
             return new RagReply(NO_HIT_MESSAGE, List.of(), true);
@@ -110,12 +126,13 @@ public class RagChatService {
                 List.of(),
                 0.2,
                 onDelta,
-                cancelled
+                token
         );
 
         String answer = result.content();
+        int totalTokens = result.usage() == null ? 0 : result.usage().totalTokens();
         boolean modelRefused = isRefusalAnswer(answer);
-        return new RagReply(answer, modelRefused ? List.of() : citations, modelRefused);
+        return new RagReply(answer, modelRefused ? List.of() : citations, modelRefused, totalTokens);
     }
 
     String rewriteIfFollowup(Long sessionId, Long currentMessageId, String question) {

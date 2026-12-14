@@ -2,9 +2,12 @@ package cn.ray.agent.client;
 
 import cn.ray.agent.common.BizException;
 import cn.ray.agent.service.kb.rag.Bm25Tokenizer;
+import cn.ray.agent.service.kb.rag.QueryEmbeddingCache;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -50,10 +53,35 @@ public class EmbeddingClient {
             .build();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final QueryEmbeddingCache queryEmbeddingCache;
+
+    public EmbeddingClient() {
+        this((QueryEmbeddingCache) null);
+    }
+
+    @Autowired
+    public EmbeddingClient(ObjectProvider<QueryEmbeddingCache> cacheProvider) {
+        this(cacheProvider == null ? null : cacheProvider.getIfAvailable());
+    }
+
+    public EmbeddingClient(QueryEmbeddingCache queryEmbeddingCache) {
+        this.queryEmbeddingCache = queryEmbeddingCache;
+    }
 
     public float[] embed(String text) {
-        List<float[]> list = embedBatch(List.of(text == null ? "" : text));
-        return list.get(0);
+        String normalized = text == null ? "" : text;
+        if (queryEmbeddingCache != null && !normalized.isBlank()) {
+            float[] cached = queryEmbeddingCache.get(model, normalized);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        List<float[]> list = embedBatch(List.of(normalized));
+        float[] vec = list.get(0);
+        if (queryEmbeddingCache != null && !normalized.isBlank() && vec != null) {
+            queryEmbeddingCache.put(model, normalized, vec);
+        }
+        return vec;
     }
 
     public List<float[]> embedBatch(List<String> texts) {

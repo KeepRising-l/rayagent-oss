@@ -1,6 +1,7 @@
 package cn.ray.agent.controller;
 
 import cn.ray.agent.common.AuthInterceptor;
+import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.service.chat.ChatService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 核心聊天 SSE 流式入口。
@@ -40,11 +40,11 @@ public class ChatController {
             }
         };
 
-        // 用一个最基础的 AtomicBoolean 贯穿整条链路：前端断开、超时、报错全部第一时间置 true
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        emitter.onCompletion(() -> cancelled.set(true));
-        emitter.onTimeout(() -> cancelled.set(true));
-        emitter.onError(err -> cancelled.set(true));
+        // StreamCancelToken 串联 SSE 连接状态与底层 HttpClient 流句柄，断连/超时触发时毫秒级主动 close() 上游流
+        StreamCancelToken cancelToken = new StreamCancelToken();
+        emitter.onCompletion(cancelToken::cancel);
+        emitter.onTimeout(cancelToken::cancel);
+        emitter.onError(err -> cancelToken.cancel());
 
         if (request == null || request.getMessage() == null || request.getMessage().isBlank()) {
             try {
@@ -56,7 +56,7 @@ public class ChatController {
         }
 
         long userId = AuthInterceptor.currentUserId(http);
-        chatService.streamChat(userId, request.getSessionId(), request.getMode(), request.getMessage(), emitter, cancelled);
+        chatService.streamChat(userId, request.getSessionId(), request.getMode(), request.getMessage(), emitter, cancelToken);
         return emitter;
     }
 

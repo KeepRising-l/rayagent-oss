@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -142,7 +143,8 @@ public class IngestionService {
                     .storageKey(storageKey)
                     .fileName(fileName)
                     .tag(tag)
-                    .nextAttemptAt(LocalDateTime.now())
+                    // 减 1 秒兜底避免跨节点微弱时钟偏差或 H2 TIMESTAMP(6) 四舍五入导致新任务刚入库就被 claimTask 跳过
+                    .nextAttemptAt(LocalDateTime.now().minusSeconds(1))
                     .build();
             taskMapper.insertTask(task);
             return new SubmitResult(docId, taskId, version);
@@ -157,7 +159,9 @@ public class IngestionService {
     }
 
     /**
-     * 第 2 阶段（Outbox 投递器）：扫描待投递任务发往 RabbitMQ，拿到 Broker Confirm 后才标为 PUBLISHED。
+     * 第 2 阶段（Outbox 投递器）：
+     * 1) 短事务内 FOR UPDATE SKIP LOCKED 抢占待投递任务并顺延投递租约后立刻释放锁；
+     * 2) 事务外逐条发往 RabbitMQ，拿到 Broker Confirm 后再回标 PUBLISHED（不让 MQ 阻塞数据库连接）。
      */
     public int dispatchOutbox() {
         RabbitTemplate rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
@@ -165,7 +169,17 @@ public class IngestionService {
             return 0;
         }
         LocalDateTime now = LocalDateTime.now();
-        List<IngestionTaskEntity> tasks = taskMapper.findPublishableTasks(now, now.minusMinutes(3), 20);
+        List<IngestionTaskEntity> tasks = transactionTemplate.execute(status -> {
+            List<IngestionTaskEntity> locked = taskMapper.findPublishableTasks(now, now.minusMinutes(3), 20);
+            if (locked != null && !locked.isEmpty()) {
+                List<String> ids = locked.stream().map(IngestionTaskEntity::getId).toList();
+                taskMapper.deferPublishClaim(ids, now.plusSeconds(15), now);
+            }
+            return locked;
+        });
+        if (tasks == null || tasks.isEmpty()) {
+            return 0;
+        }
         int sent = 0;
         for (IngestionTaskEntity task : tasks) {
             try {
@@ -239,9 +253,20 @@ public class IngestionService {
                     .toList();
             List<float[]> vectors = embeddingClient.embedBatch(textsToEmbed);
 
+            // 在事务外一次性完成 BM25 分词并预存每块的 token_count 与文档级统计汇总
             List<DocumentChunkEntity> chunkEntities = new ArrayList<>(parsed.chunks().size());
+            Map<Integer, Map<String, Integer>> chunkTfByIndex = new LinkedHashMap<>(parsed.chunks().size());
+            int indexedChunkCount = 0;
+            long totalDocTokens = 0L;
             for (int i = 0; i < parsed.chunks().size(); i++) {
                 DocumentParseChunker.ParsedChunk pc = parsed.chunks().get(i);
+                Map<String, Integer> tfMap = Bm25Tokenizer.termFrequencies(pc.content());
+                int tokenCount = tfMap.values().stream().mapToInt(Integer::intValue).sum();
+                if (tokenCount > 0) {
+                    indexedChunkCount++;
+                    totalDocTokens += tokenCount;
+                }
+                chunkTfByIndex.put(pc.chunkIndex(), tfMap);
                 chunkEntities.add(DocumentChunkEntity.builder()
                         .documentId(task.getDocumentId())
                         .userId(task.getUserId())
@@ -250,10 +275,13 @@ public class IngestionService {
                         .chunkIndex(pc.chunkIndex())
                         .startOffset(pc.startOffset())
                         .endOffset(pc.endOffset())
+                        .tokenCount(tokenCount)
                         .chunkType("paragraph")
                         .metadata(null)
                         .build());
             }
+            final int readyChunkCount = indexedChunkCount;
+            final long readyTotalTokens = totalDocTokens;
 
             // 3. 短事务原子提交：核对租约与版本号 -> 清旧块 -> 批量插新块与 BM25 词频 -> 标为 READY
             transactionTemplate.executeWithoutResult(status -> {
@@ -274,11 +302,14 @@ public class IngestionService {
                     chunkMapper.batchInsertChunks(chunkEntities.subList(i, Math.min(i + BATCH_INSERT_LIMIT, chunkEntities.size())));
                 }
 
-                // 取出刚插入分块的自增主键，构建并批量写入 BM25 倒排表
+                // 取出刚插入分块的自增主键，复用事务外已算好的词频表构建并批量写入 BM25 倒排表
                 List<DocumentChunkEntity> savedChunks = chunkMapper.listByDocumentId(task.getDocumentId());
                 List<Bm25TermEntity> termRows = new ArrayList<>();
                 for (DocumentChunkEntity sc : savedChunks) {
-                    Map<String, Integer> tfMap = Bm25Tokenizer.termFrequencies(sc.getContent());
+                    Map<String, Integer> tfMap = chunkTfByIndex.get(sc.getChunkIndex());
+                    if (tfMap == null) {
+                        tfMap = Bm25Tokenizer.termFrequencies(sc.getContent());
+                    }
                     for (Map.Entry<String, Integer> entry : tfMap.entrySet()) {
                         termRows.add(Bm25TermEntity.builder()
                                 .chunkId(sc.getId())
@@ -293,7 +324,8 @@ public class IngestionService {
                 }
 
                 documentMapper.markReady(task.getDocumentId(), task.getDocumentVersion(),
-                        parsed.fullText(), parsed.fullText().length(), parsed.docType());
+                        parsed.fullText(), parsed.fullText().length(), parsed.docType(),
+                        readyChunkCount, readyTotalTokens);
             });
             log.info("[Ingestion] 文档异步入库完成 docId={} chunks={}", task.getDocumentId(), chunkEntities.size());
         } catch (Exception e) {
@@ -323,22 +355,25 @@ public class IngestionService {
     }
 
     /**
-     * 恢复因消费者宕机导致租约过期的僵死任务。
+     * 恢复因消费者宕机导致租约过期的僵死任务（短事务 + FOR UPDATE SKIP LOCKED 防止多实例同时恢复同一任务）。
      */
     public void recoverExpiredLeases() {
-        List<IngestionTaskEntity> expired = taskMapper.findExpiredProcessingTasks(LocalDateTime.now());
-        for (IngestionTaskEntity task : expired) {
-            if (task.getAttempts() < maxAttempts) {
-                taskMapper.resetExpiredTaskToPending(task.getId(), task.getLeaseUntil());
-            } else {
-                transactionTemplate.executeWithoutResult(status -> {
+        transactionTemplate.executeWithoutResult(status -> {
+            List<IngestionTaskEntity> expired = taskMapper.findExpiredProcessingTasks(LocalDateTime.now());
+            if (expired == null || expired.isEmpty()) {
+                return;
+            }
+            for (IngestionTaskEntity task : expired) {
+                if (task.getAttempts() < maxAttempts) {
+                    taskMapper.resetExpiredTaskToPending(task.getId(), task.getLeaseUntil());
+                } else {
                     taskMapper.markExpiredTaskFailed(task.getId(), task.getLeaseUntil(), "处理超时且达最大重试次数");
                     if (chunkMapper.countByDocumentId(task.getDocumentId()) == 0) {
                         documentMapper.markFailed(task.getDocumentId(), task.getDocumentVersion(), "入库处理超时");
                     }
-                });
+                }
             }
-        }
+        });
     }
 
     public IngestionTaskEntity getTask(String taskId, Long userId) {

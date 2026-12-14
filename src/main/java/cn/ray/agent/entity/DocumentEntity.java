@@ -26,6 +26,11 @@ public class DocumentEntity {
     private Integer charCount;
     private Double docWeight;
     private String docType;
+    /** 预汇总的有效索引分块数与词频总数，支撑 O(文档数) 获取语料全局统计 */
+    @Builder.Default
+    private Integer chunkCount = 0;
+    @Builder.Default
+    private Long totalTokens = 0L;
     private Long ingestVersion;
     private Boolean isDeleted;
     private LocalDateTime createdAt;

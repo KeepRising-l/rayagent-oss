@@ -23,6 +23,14 @@ public interface IngestionTaskMapper {
                                                    @Param("republishBefore") LocalDateTime republishBefore,
                                                    @Param("limit") int limit);
 
+    /**
+     * 在短事务中为已被 FOR UPDATE SKIP LOCKED 锁定的待投递任务顺延投递租约，
+     * 释放行锁后即便耗时发 MQ 期间被下一轮调度撞上也不会被重复捞取；若发 MQ 前进程崩溃，到期后自动恢复。
+     */
+    int deferPublishClaim(@Param("ids") List<String> ids,
+                          @Param("pendingLeaseUntil") LocalDateTime pendingLeaseUntil,
+                          @Param("now") LocalDateTime now);
+
     int markPublished(@Param("id") String id, @Param("now") LocalDateTime now);
 
     int markPublishFailed(@Param("id") String id, @Param("nextAttemptAt") LocalDateTime nextAttemptAt);

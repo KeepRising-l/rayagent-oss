@@ -16,56 +16,75 @@
         </foreach>
     </insert>
 
+    <!-- 优化 1：直接聚合 document 表预汇总的 chunk_count / total_tokens，从百万级倒排扫描降至百级文档元数据扫描 -->
     <select id="getCorpusStats" resultType="cn.ray.agent.mapper.Bm25IndexMapper$CorpusStats">
-        SELECT COUNT(*) AS totalChunks,
-               COALESCE(AVG(chunk_len), 1.0) AS avgChunkLength
-        FROM (
-            SELECT SUM(tf) AS chunk_len
-            FROM bm25_index
-            WHERE user_id = #{userId}
-            GROUP BY chunk_id
-        ) stats
-    </select>
-
-    <select id="listDocumentFrequencies" resultType="cn.ray.agent.mapper.Bm25IndexMapper$TermDfRow">
-        SELECT term, COUNT(DISTINCT chunk_id) AS df
-        FROM bm25_index
+        SELECT COALESCE(SUM(chunk_count), 0) AS totalChunks,
+               CASE WHEN COALESCE(SUM(chunk_count), 0) &gt; 0
+                    THEN CAST(SUM(total_tokens) AS DOUBLE PRECISION) / SUM(chunk_count)
+                    ELSE 1.0 END AS avgChunkLength
+        FROM document
         WHERE user_id = #{userId}
-          AND term IN
-          <foreach collection="terms" item="t" open="(" separator="," close=")">
-              #{t}
-          </foreach>
-        GROUP BY term
+          AND is_deleted = FALSE
+          AND status = 'READY'
     </select>
 
+    <!-- 优化 2：把 term IN(...) 改写为按词项 UNION ALL 复合等值前缀点查，精准命中 idx_bm25_user_term_chunk，杜绝单用户全倒排扫描 -->
+    <select id="listDocumentFrequencies" resultType="cn.ray.agent.mapper.Bm25IndexMapper$TermDfRow">
+        <choose>
+            <when test="terms == null or terms.isEmpty()">
+                SELECT '' AS term, 0 AS df WHERE 1 = 0
+            </when>
+            <otherwise>
+                SELECT p.term AS term, COUNT(DISTINCT p.chunk_id) AS df
+                FROM (
+                    <foreach collection="terms" item="t" separator=" UNION ALL ">
+                        SELECT chunk_id, term
+                        FROM bm25_index
+                        WHERE user_id = #{userId}
+                          AND term = #{t}
+                    </foreach>
+                ) p
+                JOIN document_chunk dc ON dc.id = p.chunk_id
+                JOIN document d ON d.id = dc.document_id
+                WHERE d.is_deleted = FALSE
+                  AND d.status = 'READY'
+                GROUP BY p.term
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 优化 3：同样使用按词项 UNION ALL 复合等值前缀 + 直读 dc.token_count，消除全表 GROUP BY 与全倒排切片扫描 -->
     <select id="searchPostings" resultType="cn.ray.agent.mapper.Bm25IndexMapper$PostingHit">
-        SELECT bi.chunk_id AS chunkId,
-               dc.document_id AS documentId,
-               bi.term AS term,
-               bi.tf AS tf,
-               cl.chunk_len AS chunkLength
-        FROM bm25_index bi
-        JOIN document_chunk dc ON dc.id = bi.chunk_id
-        JOIN document d ON d.id = dc.document_id
-        JOIN (
-            SELECT chunk_id, SUM(tf) AS chunk_len
-            FROM bm25_index
-            WHERE user_id = #{userId}
-            GROUP BY chunk_id
-        ) cl ON cl.chunk_id = bi.chunk_id
-        WHERE bi.user_id = #{userId}
-          AND d.is_deleted = FALSE
-          AND d.status = 'READY'
-          AND bi.term IN
-          <foreach collection="terms" item="t" open="(" separator="," close=")">
-              #{t}
-          </foreach>
-          <if test="scopeTags != null and !scopeTags.isEmpty()">
-              AND d.tag IN
-              <foreach collection="scopeTags" item="tag" open="(" separator="," close=")">
-                  #{tag}
-              </foreach>
-          </if>
+        <choose>
+            <when test="terms == null or terms.isEmpty()">
+                SELECT 0 AS chunkId, 0 AS documentId, '' AS term, 0 AS tf, 1 AS chunkLength WHERE 1 = 0
+            </when>
+            <otherwise>
+                SELECT p.chunk_id AS chunkId,
+                       dc.document_id AS documentId,
+                       p.term AS term,
+                       p.tf AS tf,
+                       CASE WHEN dc.token_count &gt; 0 THEN dc.token_count ELSE 1 END AS chunkLength
+                FROM (
+                    <foreach collection="terms" item="t" separator=" UNION ALL ">
+                        SELECT chunk_id, term, tf
+                        FROM bm25_index
+                        WHERE user_id = #{userId}
+                          AND term = #{t}
+                    </foreach>
+                ) p
+                JOIN document_chunk dc ON dc.id = p.chunk_id
+                JOIN document d ON d.id = dc.document_id
+                WHERE d.is_deleted = FALSE
+                  AND d.status = 'READY'
+                  <if test="scopeTags != null and !scopeTags.isEmpty()">
+                      AND d.tag IN
+                      <foreach collection="scopeTags" item="tag" open="(" separator="," close=")">
+                          #{tag}
+                      </foreach>
+                  </if>
+            </otherwise>
+        </choose>
     </select>
 
     <select id="loadChunkPayloads" resultType="cn.ray.agent.mapper.Bm25IndexMapper$ChunkPayload">

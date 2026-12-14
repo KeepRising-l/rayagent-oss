@@ -9,18 +9,18 @@
 
     <insert id="batchInsertChunks">
         INSERT INTO document_chunk
-            (document_id, user_id, content, embedding, chunk_index, start_offset, end_offset, chunk_type, metadata)
+            (document_id, user_id, content, embedding, chunk_index, start_offset, end_offset, chunk_type, token_count, metadata)
         VALUES
         <foreach collection="chunks" item="item" separator=",">
             (#{item.documentId}, #{item.userId}, #{item.content},
              CAST(#{item.embeddingText} AS vector),
              #{item.chunkIndex}, #{item.startOffset}, #{item.endOffset},
-             #{item.chunkType}, CAST(#{item.metadata} AS jsonb))
+             #{item.chunkType}, COALESCE(#{item.tokenCount, jdbcType=INTEGER}, 0), CAST(#{item.metadata} AS jsonb))
         </foreach>
     </insert>
 
     <select id="listByDocumentId" resultType="cn.ray.agent.entity.DocumentChunkEntity">
-        SELECT id, document_id, user_id, content, chunk_index, start_offset, end_offset, chunk_type
+        SELECT id, document_id, user_id, content, chunk_index, start_offset, end_offset, chunk_type, token_count
         FROM document_chunk
         WHERE document_id = #{documentId}
         ORDER BY chunk_index ASC

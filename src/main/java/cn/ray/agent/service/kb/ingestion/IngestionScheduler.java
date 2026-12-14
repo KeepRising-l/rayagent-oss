@@ -13,7 +13,8 @@ public class IngestionScheduler {
 
     private final IngestionService ingestionService;
 
-    @Scheduled(fixedDelayString = "${kb.ingestion.dispatch-interval-ms:3000}")
+    @Scheduled(initialDelayString = "${kb.ingestion.initial-delay-ms:3000}",
+               fixedDelayString = "${kb.ingestion.dispatch-interval-ms:3000}")
     public void recoverAndDispatch() {
         ingestionService.recoverExpiredLeases();
         ingestionService.dispatchOutbox();

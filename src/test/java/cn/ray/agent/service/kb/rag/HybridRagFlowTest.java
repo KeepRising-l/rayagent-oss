@@ -1,9 +1,15 @@
 package cn.ray.agent.service.kb.rag;
 
 import cn.ray.agent.client.LlmClient;
+import cn.ray.agent.common.StreamCancelToken;
+import cn.ray.agent.entity.DocumentChunkEntity;
+import cn.ray.agent.entity.DocumentEntity;
+import cn.ray.agent.entity.IngestionTaskEntity;
+import cn.ray.agent.mapper.Bm25IndexMapper;
+import cn.ray.agent.mapper.DocumentChunkMapper;
+import cn.ray.agent.mapper.DocumentMapper;
 import cn.ray.agent.model.RagChunk;
 import cn.ray.agent.service.kb.ingestion.IngestionService;
-import cn.ray.agent.entity.IngestionTaskEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +35,15 @@ class HybridRagFlowTest {
 
     @Autowired
     private Bm25Searcher bm25Searcher;
+
+    @Autowired
+    private Bm25IndexMapper bm25IndexMapper;
+
+    @Autowired
+    private DocumentChunkMapper chunkMapper;
+
+    @Autowired
+    private DocumentMapper documentMapper;
 
     @Autowired
     private ChunkReranker chunkReranker;
@@ -60,6 +75,20 @@ class HybridRagFlowTest {
         List<RagChunk> reranked = chunkReranker.rerank(allHits, "三次握手序列号", 5);
         assertFalse(reranked.isEmpty());
         assertEquals("TCP协议笔记", reranked.get(0).getDocumentTitle());
+
+        // 3. 验证 document_chunk.token_count 已预存，且软删文档绝不污染 getCorpusStats 与 listDocumentFrequencies
+        List<DocumentChunkEntity> savedTcpChunks = chunkMapper.listByDocumentId(r1.documentId());
+        assertEquals(1, savedTcpChunks.size());
+        assertTrue(savedTcpChunks.get(0).getTokenCount() > 0, "入库时应在 document_chunk 预存有效 token_count");
+
+        long beforeTotalChunks = bm25IndexMapper.getCorpusStats(userId).totalChunks();
+        ingestionService.deleteDocument(r2.documentId(), userId);
+        // 即使存在尚未清理的 PENDING 脏文档，也不得计入 READY 语料统计
+        documentMapper.insertDocument(DocumentEntity.builder()
+                .userId(userId).title("未就绪草稿").fileName("draft.md").tag("草稿")
+                .status("PENDING").ingestVersion(1L).build());
+        long afterTotalChunks = bm25IndexMapper.getCorpusStats(userId).totalChunks();
+        assertEquals(beforeTotalChunks - 1, afterTotalChunks, "软删与非 READY 文档不得计入 BM25 语料统计");
     }
 
     @Test
@@ -78,7 +107,7 @@ class HybridRagFlowTest {
 
         // 2. 验证当大模型诚实拒答（“参考资料中未提及”）时，RagChatService 自动拦截清空废引用卡片
         RagChatService ragService = new RagChatService(resilientRetriever, new ChunkReranker(null), llmClient, null);
-        when(llmClient.streamChat(anyString(), anyList(), anyList(), anyDouble(), any(), any()))
+        when(llmClient.streamChat(anyString(), anyList(), anyList(), anyDouble(), any(), any(StreamCancelToken.class)))
                 .thenReturn(new LlmClient.StreamResult("抱歉，当前知识库参考资料中未提及火箭发动机推力参数。", List.of(), "stop"));
 
         RagChatService.RagReply refusedReply = ragService.answer(

@@ -37,7 +37,9 @@ public interface DocumentMapper {
                   @Param("expectedVersion") Long expectedVersion,
                   @Param("fullText") String fullText,
                   @Param("charCount") int charCount,
-                  @Param("docType") String docType);
+                  @Param("docType") String docType,
+                  @Param("chunkCount") int chunkCount,
+                  @Param("totalTokens") long totalTokens);
 
     int markFailed(@Param("id") Long id,
                    @Param("expectedVersion") Long expectedVersion,

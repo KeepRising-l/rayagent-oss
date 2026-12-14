@@ -17,13 +17,27 @@ import org.springframework.test.context.ActiveProfiles;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "kb.ingestion.initial-delay-ms=3600000",
+        "kb.ingestion.dispatch-interval-ms=3600000"
+})
 @ActiveProfiles("test")
 class AsyncIngestionFlowTest {
 
@@ -38,6 +52,9 @@ class AsyncIngestionFlowTest {
 
     @Autowired
     private DocumentChunkMapper chunkMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @MockBean
     private RabbitTemplate rabbitTemplate;
@@ -121,5 +138,122 @@ class AsyncIngestionFlowTest {
 
         ingestionService.recoverExpiredLeases();
         assertEquals("PENDING", taskMapper.findById(taskId).getStatus(), "过期租约应被自动重置回 PENDING 重新调度");
+    }
+
+    @Test
+    void concurrentOutboxPollersSkipLockedAndNeverDoublePublish() throws Exception {
+        // 先清空前面测试遗留任务，构造 6 条同一时刻可投递任务
+        List<String> expectedTaskIds = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String tid = java.util.UUID.randomUUID().toString();
+            DocumentEntity doc = DocumentEntity.builder()
+                    .userId(99L).title("concurrent-doc-" + i).fileName("c" + i + ".txt").tag("并发")
+                    .status("PENDING").ingestVersion(1L).build();
+            documentMapper.insertDocument(doc);
+            IngestionTaskEntity task = IngestionTaskEntity.builder()
+                    .id(tid).documentId(doc.getId()).userId(99L).documentVersion(1L)
+                    .storageKey("k-" + i).fileName("c" + i + ".txt").tag("并发")
+                    .nextAttemptAt(LocalDateTime.now().minusSeconds(10)).build();
+            taskMapper.insertTask(task);
+            expectedTaskIds.add(tid);
+        }
+
+        List<String> deliveredTaskIds = Collections.synchronizedList(new ArrayList<>());
+        doAnswer(invocation -> {
+            Message msg = invocation.getArgument(2);
+            String body = new String(msg.getBody(), StandardCharsets.UTF_8);
+            String tid = body.replaceAll(".*\"taskId\":\"([^\"]+)\".*", "$1");
+            deliveredTaskIds.add(tid);
+            // 故意拉长发 MQ I/O，制造并发投递窗口冲突
+            Thread.sleep(25);
+            CorrelationData cd = invocation.getArgument(3);
+            if (cd != null) {
+                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+            }
+            return null;
+        }).when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        Future<Integer> f1 = pool.submit(() -> {
+            ready.countDown();
+            go.await(5, TimeUnit.SECONDS);
+            return ingestionService.dispatchOutbox();
+        });
+        Future<Integer> f2 = pool.submit(() -> {
+            ready.countDown();
+            go.await(5, TimeUnit.SECONDS);
+            return ingestionService.dispatchOutbox();
+        });
+
+        assertTrue(ready.await(5, TimeUnit.SECONDS));
+        go.countDown();
+        int totalSent = f1.get(10, TimeUnit.SECONDS) + f2.get(10, TimeUnit.SECONDS);
+        pool.shutdownNow();
+
+        assertEquals(6, totalSent, "并发两个 Outbox 实例合计只能投递 6 次");
+        Set<String> uniqueDelivered = new HashSet<>(deliveredTaskIds);
+        assertEquals(6, deliveredTaskIds.size());
+        assertTrue(uniqueDelivered.containsAll(expectedTaskIds), "6 条任务必须不重不漏各投递一次");
+    }
+
+    @Test
+    void forUpdateSkipLockedInConcurrentTransactionsSkipsAlreadyLockedRow() throws Exception {
+        String taskA = java.util.UUID.randomUUID().toString();
+        String taskB = java.util.UUID.randomUUID().toString();
+        for (int i = 0; i < 2; i++) {
+            String tid = (i == 0) ? taskA : taskB;
+            DocumentEntity doc = DocumentEntity.builder()
+                    .userId(100L).title("lock-doc-" + i).fileName("l" + i + ".txt").tag("锁")
+                    .status("PENDING").ingestVersion(1L).build();
+            documentMapper.insertDocument(doc);
+            taskMapper.insertTask(IngestionTaskEntity.builder()
+                    .id(tid).documentId(doc.getId()).userId(100L).documentVersion(1L)
+                    .storageKey("lk-" + i).fileName("l" + i + ".txt").tag("锁")
+                    .nextAttemptAt(LocalDateTime.now().minusSeconds(10)).build());
+        }
+
+        CountDownLatch tx1Locked = new CountDownLatch(1);
+        CountDownLatch releaseTx1 = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+
+        Future<String> holderFuture = pool.submit(() -> transactionTemplate.execute(status -> {
+            List<IngestionTaskEntity> picked = taskMapper.findPublishableTasks(
+                    LocalDateTime.now().plusSeconds(1), LocalDateTime.now().minusMinutes(3), 1);
+            tx1Locked.countDown();
+            try {
+                releaseTx1.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return picked.isEmpty() ? null : picked.get(0).getId();
+        }));
+
+        assertTrue(tx1Locked.await(5, TimeUnit.SECONDS));
+        long startNs = System.nanoTime();
+        String secondPicked = pool.submit(() -> transactionTemplate.execute(status -> {
+            List<IngestionTaskEntity> picked = taskMapper.findPublishableTasks(
+                    LocalDateTime.now().plusSeconds(1), LocalDateTime.now().minusMinutes(3), 1);
+            return picked.isEmpty() ? null : picked.get(0).getId();
+        })).get(5, TimeUnit.SECONDS);
+        long waitMs = (System.nanoTime() - startNs) / 1_000_000;
+
+        releaseTx1.countDown();
+        String firstPicked = holderFuture.get(5, TimeUnit.SECONDS);
+
+        // H2 MVStore 下无排序索引的 FOR UPDATE 可能提前对候选扫描行加锁导致 TX2 返回空集（PostgreSQL 会精准返回 taskB）；
+        // 两种引擎下都必须满足：TX2 绝不阻塞等待 TX1 且绝不会重复拿到 firstPicked；TX1 释放后仍可被继续捡起。
+        assertNotNull(firstPicked);
+        assertNotEquals(firstPicked, secondPicked, "TX2 不得在 TX1 未提交前重复拿走同一条已锁行");
+        assertTrue(waitMs < 1000, "SKIP LOCKED 不得阻塞等待 TX1 释放锁，实际耗时ms=" + waitMs);
+
+        String afterCommitPicked = pool.submit(() -> transactionTemplate.execute(status -> {
+            List<IngestionTaskEntity> picked = taskMapper.findPublishableTasks(
+                    LocalDateTime.now().plusSeconds(1), LocalDateTime.now().minusMinutes(3), 1);
+            return picked.isEmpty() ? null : picked.get(0).getId();
+        })).get(5, TimeUnit.SECONDS);
+        pool.shutdownNow();
+        assertNotNull(afterCommitPicked, "TX1 无变更提交后，任务应立即可被后续轮询重新拾取");
     }
 }

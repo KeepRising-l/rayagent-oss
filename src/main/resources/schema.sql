@@ -62,12 +62,17 @@ CREATE TABLE IF NOT EXISTS document (
     char_count INT DEFAULT 0,
     doc_weight DECIMAL(3,2) DEFAULT 1.0,
     doc_type VARCHAR(20) DEFAULT 'PLAIN_TEXT',
+    chunk_count INT NOT NULL DEFAULT 0,
+    total_tokens BIGINT NOT NULL DEFAULT 0,
     ingest_version BIGINT NOT NULL DEFAULT 0,
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE document ADD COLUMN IF NOT EXISTS chunk_count INT NOT NULL DEFAULT 0;
+ALTER TABLE document ADD COLUMN IF NOT EXISTS total_tokens BIGINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_document_user_id ON document(user_id);
+CREATE INDEX IF NOT EXISTS idx_doc_user_ready_stats ON document(user_id, is_deleted, status, chunk_count, total_tokens);
 
 -- 6. 异步入库本地消息表（Outbox + 乐观租约控制，保证不丢消息、不重复写脏分块）
 CREATE TABLE IF NOT EXISTS document_ingestion_task (
@@ -106,12 +111,15 @@ CREATE TABLE IF NOT EXISTS document_chunk (
     start_offset INT DEFAULT 0,
     end_offset INT DEFAULT 0,
     chunk_type VARCHAR(20) DEFAULT 'paragraph',
+    token_count INT NOT NULL DEFAULT 0,
     metadata JSONB,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE document_chunk ADD COLUMN IF NOT EXISTS token_count INT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_chunk_embedding_hnsw ON document_chunk USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS idx_chunk_user_id ON document_chunk(user_id);
 CREATE INDEX IF NOT EXISTS idx_chunk_document_id ON document_chunk(document_id);
+CREATE INDEX IF NOT EXISTS idx_chunk_user_doc_token ON document_chunk(user_id, document_id, token_count);
 
 -- 8. BM25 关键词倒排索引表
 CREATE TABLE IF NOT EXISTS bm25_index (
@@ -123,5 +131,37 @@ CREATE TABLE IF NOT EXISTS bm25_index (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_bm25_lookup ON bm25_index(user_id, term, tf DESC);
+CREATE INDEX IF NOT EXISTS idx_bm25_user_term_chunk ON bm25_index(user_id, term, chunk_id, tf);
 CREATE INDEX IF NOT EXISTS idx_bm25_chunk ON bm25_index(chunk_id);
+
+-- 老库幂等回填历史分块 token_count 与文档汇总统计（仅当存在未回填记录时更新）
+UPDATE document_chunk dc
+SET token_count = agg.total_tf
+FROM (
+    SELECT bi.chunk_id, SUM(bi.tf) AS total_tf
+    FROM bm25_index bi
+    JOIN document_chunk c ON c.id = bi.chunk_id
+    WHERE c.token_count = 0
+    GROUP BY bi.chunk_id
+) agg
+WHERE dc.id = agg.chunk_id
+  AND dc.token_count = 0;
+
+UPDATE document d
+SET chunk_count = agg.cnt,
+    total_tokens = agg.tot
+FROM (
+    SELECT c.document_id, COUNT(*) AS cnt, COALESCE(SUM(c.token_count), 0) AS tot
+    FROM document_chunk c
+    JOIN document doc ON doc.id = c.document_id
+    WHERE c.token_count > 0
+      AND doc.chunk_count = 0
+      AND doc.status = 'READY'
+      AND doc.is_deleted = FALSE
+    GROUP BY c.document_id
+) agg
+WHERE d.id = agg.document_id
+  AND d.chunk_count = 0
+  AND d.status = 'READY'
+  AND d.is_deleted = FALSE;
 

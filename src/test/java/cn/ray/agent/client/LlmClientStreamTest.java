@@ -1,5 +1,6 @@
 package cn.ray.agent.client;
 
+import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.model.LlmMessage;
 import cn.ray.agent.service.chat.tool.AgentTool;
 import com.sun.net.httpserver.HttpServer;
@@ -14,6 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -112,5 +116,78 @@ class LlmClientStreamTest {
 
         assertEquals("第一段", res.content());
         assertEquals(1, deltas.size());
+    }
+
+    @Test
+    void cancelTokenImmediatelyUnblocksSilentUpstreamHttpStream() throws Exception {
+        CountDownLatch serverHoldingSilentStream = new CountDownLatch(1);
+        mockServer.createContext("/v1/chat/completions", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write("data: {\"choices\":[{\"delta\":{\"content\":\"先吐一字\"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
+                os.flush();
+                // 模拟上游大模型进入长时间思考静默期（5s 不返回任何字节），若不主动关 InputStream 将一直阻塞 readLine()
+                serverHoldingSilentStream.await(5, TimeUnit.SECONDS);
+            } catch (Exception ignored) {
+            }
+        });
+        mockServer.start();
+        ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
+        ReflectionTestUtils.setField(llmClient, "timeoutSeconds", 15);
+
+        StreamCancelToken cancelToken = new StreamCancelToken();
+        CountDownLatch gotFirstChunk = new CountDownLatch(1);
+        long startNs = System.nanoTime();
+
+        CompletableFuture<LlmClient.StreamResult> future = CompletableFuture.supplyAsync(() ->
+                llmClient.streamChat(
+                        "sys",
+                        List.of(LlmMessage.user("长思考问题")),
+                        List.of(),
+                        delta -> gotFirstChunk.countDown(),
+                        cancelToken
+                ));
+
+        assertTrue(gotFirstChunk.await(3, TimeUnit.SECONDS), "应先收到首个分片再进入静默卡顿");
+        cancelToken.cancel();
+
+        LlmClient.StreamResult result = future.get(2, TimeUnit.SECONDS);
+        long elapsedAfterCancelMs = (System.nanoTime() - startNs) / 1_000_000;
+        serverHoldingSilentStream.countDown();
+
+        assertEquals("先吐一字", result.content());
+        assertEquals("cancelled", result.finishReason());
+        assertTrue(elapsedAfterCancelMs < 1500, "主动关闭底层 InputStream 后必须毫秒级唤醒退出 readLine()，实际耗时ms=" + elapsedAfterCancelMs);
+    }
+
+    @Test
+    void parsesFinalStreamUsageWithEmptyChoicesAndSendsIncludeUsageOption() {
+        java.util.concurrent.atomic.AtomicReference<String> capturedBody = new java.util.concurrent.atomic.AtomicReference<>();
+        mockServer.createContext("/v1/chat/completions", exchange -> {
+            capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String ssePayload = String.join("\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}",
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":35,\"total_tokens\":155}}",
+                    "data: [DONE]"
+            ) + "\n\n";
+            byte[] bytes = ssePayload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        mockServer.start();
+        ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
+
+        LlmClient.StreamResult res = llmClient.streamChat(
+                "sys", List.of(LlmMessage.user("hi")), List.of(), d -> {}, new StreamCancelToken());
+
+        assertTrue(capturedBody.get().contains("\"include_usage\":true"));
+        assertNotNull(res.usage());
+        assertEquals(120, res.usage().promptTokens());
+        assertEquals(35, res.usage().completionTokens());
+        assertEquals(155, res.usage().totalTokens());
     }
 }

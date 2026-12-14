@@ -88,6 +88,8 @@
             full_text = #{fullText},
             char_count = #{charCount},
             doc_type = #{docType},
+            chunk_count = #{chunkCount},
+            total_tokens = #{totalTokens},
             processing_finished_at = CURRENT_TIMESTAMP,
             error_message = NULL,
             updated_at = CURRENT_TIMESTAMP

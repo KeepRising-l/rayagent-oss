@@ -23,6 +23,11 @@ public interface AgentTool {
     /** 执行工具，同时返回喂给大模型的观察文本（Observation）和前端展示用的引用列表 */
     ToolResult execute(String argumentsJson);
 
+    /** 带鉴权与会话上下文的工具执行入口（默认透传到无状态 execute，有租户隔离要求的工具可按需覆写） */
+    default ToolResult execute(String argumentsJson, AgentToolContext context) {
+        return execute(argumentsJson);
+    }
+
     record ToolResult(String contentForModel, List<LlmMessage.CitationItem> citations) {
         public static ToolResult textOnly(String contentForModel) {
             return new ToolResult(contentForModel, List.of());

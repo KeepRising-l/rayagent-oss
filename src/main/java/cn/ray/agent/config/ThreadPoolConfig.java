@@ -5,7 +5,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 全局标准线程池配置（彻底替代原先散落各处的 6 个自定义静态池与魔改扩容队列）。
@@ -51,5 +56,35 @@ public class ThreadPoolConfig {
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
         return executor;
+    }
+
+    /**
+     * SSE 注释心跳调度包装类（不直接暴露 ScheduledExecutorService Bean，防止 Spring @EnableScheduling 自动接管该池）。
+     */
+    @Bean("sseHeartbeatExecutor")
+    public SseHeartbeatExecutor sseHeartbeatExecutor() {
+        return new SseHeartbeatExecutor();
+    }
+
+    public static final class SseHeartbeatExecutor implements AutoCloseable {
+        private final ScheduledExecutorService delegate;
+
+        public SseHeartbeatExecutor() {
+            AtomicInteger idx = new AtomicInteger(1);
+            this.delegate = Executors.newScheduledThreadPool(2, runnable -> {
+                Thread thread = new Thread(runnable, "sse-heartbeat-" + idx.getAndIncrement());
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+
+        public ScheduledFuture<?> scheduleAtFixedRate(Runnable command, long initialDelay, long period, TimeUnit unit) {
+            return delegate.scheduleAtFixedRate(command, initialDelay, period, unit);
+        }
+
+        @Override
+        public void close() {
+            delegate.shutdownNow();
+        }
     }
 }

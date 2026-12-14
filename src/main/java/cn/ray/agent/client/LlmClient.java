@@ -1,6 +1,7 @@
 package cn.ray.agent.client;
 
 import cn.ray.agent.common.BizException;
+import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.model.LlmMessage;
 import cn.ray.agent.service.chat.tool.AgentTool;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -65,7 +66,13 @@ public class LlmClient {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public record StreamResult(String content, List<LlmMessage.ToolCall> toolCalls, String finishReason) {}
+    public record TokenUsage(int promptTokens, int completionTokens, int totalTokens) {}
+
+    public record StreamResult(String content, List<LlmMessage.ToolCall> toolCalls, String finishReason, TokenUsage usage) {
+        public StreamResult(String content, List<LlmMessage.ToolCall> toolCalls, String finishReason) {
+            this(content, toolCalls, finishReason, null);
+        }
+    }
 
     /**
      * 流式对话调用（支持同步吐字给前端 + 流式碎片拼接 tool_calls）。
@@ -75,7 +82,7 @@ public class LlmClient {
                                    List<AgentTool> tools,
                                    Consumer<String> onDelta,
                                    AtomicBoolean cancelled) {
-        return streamChat(systemPrompt, messages, tools, defaultTemperature, onDelta, cancelled);
+        return streamChat(systemPrompt, messages, tools, defaultTemperature, onDelta, new StreamCancelToken(cancelled));
     }
 
     public StreamResult streamChat(String systemPrompt,
@@ -84,6 +91,27 @@ public class LlmClient {
                                    double temperature,
                                    Consumer<String> onDelta,
                                    AtomicBoolean cancelled) {
+        return streamChat(systemPrompt, messages, tools, temperature, onDelta, new StreamCancelToken(cancelled));
+    }
+
+    public StreamResult streamChat(String systemPrompt,
+                                   List<LlmMessage> messages,
+                                   List<AgentTool> tools,
+                                   Consumer<String> onDelta,
+                                   StreamCancelToken cancelToken) {
+        return streamChat(systemPrompt, messages, tools, defaultTemperature, onDelta, cancelToken);
+    }
+
+    public StreamResult streamChat(String systemPrompt,
+                                   List<LlmMessage> messages,
+                                   List<AgentTool> tools,
+                                   double temperature,
+                                   Consumer<String> onDelta,
+                                   StreamCancelToken cancelToken) {
+        StreamCancelToken token = cancelToken == null ? new StreamCancelToken() : cancelToken;
+        if (token.isCancelled()) {
+            return new StreamResult("", List.of(), "cancelled");
+        }
         ensureConfigured();
         String endpoint = normalizeChatEndpoint(baseUrl);
         String requestBody = buildRequestBody(systemPrompt, messages, tools, temperature, true);
@@ -102,6 +130,7 @@ public class LlmClient {
         // 且模型单轮可能同时发起多个工具调用（index=0, index=1），必须按 index 分别累加，流结束才是合法 JSON。
         Map<Integer, ToolCallAccumulator> toolCallMap = new LinkedHashMap<>();
         String finishReason = null;
+        TokenUsage usage = null;
 
         try {
             HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -115,12 +144,14 @@ public class LlmClient {
 
             try (InputStream bodyStream = response.body();
                  BufferedReader reader = new BufferedReader(new InputStreamReader(bodyStream, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (cancelled != null && cancelled.get()) {
-                        // 直接跳出，try-with-resources 会立即关闭底层 InputStream 中断网络流
-                        break;
-                    }
+                token.attachStream(bodyStream);
+                try {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (token.isCancelled()) {
+                            // 直接跳出，try-with-resources 会立即关闭底层 InputStream 中断网络流
+                            break;
+                        }
                     if (!line.startsWith("data:")) {
                         continue;
                     }
@@ -133,6 +164,13 @@ public class LlmClient {
                     }
 
                     JsonNode root = objectMapper.readTree(data);
+                    JsonNode usageNode = root.path("usage");
+                    if (usageNode.isObject() && !usageNode.isEmpty()) {
+                        int promptT = usageNode.path("prompt_tokens").asInt(0);
+                        int compT = usageNode.path("completion_tokens").asInt(0);
+                        int totalT = usageNode.path("total_tokens").asInt(promptT + compT);
+                        usage = new TokenUsage(promptT, compT, totalT);
+                    }
                     JsonNode choice = root.path("choices").path(0);
                     if (choice.isMissingNode()) {
                         continue;
@@ -174,6 +212,9 @@ public class LlmClient {
                             }
                         }
                     }
+                    }
+                } finally {
+                    token.detachStream(bodyStream);
                 }
             }
         } catch (BizException e) {
@@ -182,7 +223,7 @@ public class LlmClient {
             Thread.currentThread().interrupt();
             throw new BizException(499, "大模型调用已中断");
         } catch (Exception e) {
-            if (cancelled != null && cancelled.get()) {
+            if (token.isCancelled()) {
                 return new StreamResult(fullContent.toString(), List.of(), "cancelled");
             }
             log.error("[LLM] 流式请求异常", e);
@@ -195,7 +236,10 @@ public class LlmClient {
             String callId = (acc.id == null || acc.id.isBlank()) ? "call_" + System.nanoTime() : acc.id;
             toolCalls.add(new LlmMessage.ToolCall(callId, acc.name, args));
         }
-        return new StreamResult(fullContent.toString(), toolCalls, finishReason);
+        if (usage == null) {
+            usage = estimateUsage(systemPrompt, messages, fullContent.toString());
+        }
+        return new StreamResult(fullContent.toString(), toolCalls, finishReason, usage);
     }
 
     /**
@@ -237,6 +281,10 @@ public class LlmClient {
             root.put("temperature", temperature);
             root.put("max_tokens", maxTokens);
             root.put("stream", stream);
+            if (stream) {
+                // 开启流末用量返回，以便精准核算用户每日 Token 限流消耗
+                root.putObject("stream_options").put("include_usage", true);
+            }
 
             // 挂载工具 JSON Schema：没有这段定义，模型只会用嘴说“我帮你搜一下”，而不会产出结构化 tool_calls
             if (tools != null && !tools.isEmpty()) {
@@ -309,6 +357,39 @@ public class LlmClient {
         if (apiKey == null || apiKey.isBlank() || model == null || model.isBlank()) {
             throw new BizException(400, "请先在 application-local.yml 或环境变量中配置 LLM_API_KEY 与 LLM_MODEL");
         }
+    }
+
+    /**
+     * 当上游未启用或未返回 usage 字段时的确定性 Token 估算兜底。
+     */
+    public static TokenUsage estimateUsage(String systemPrompt, List<LlmMessage> messages, String completionText) {
+        int prompt = estimateTextTokens(systemPrompt);
+        if (messages != null) {
+            for (LlmMessage msg : messages) {
+                if (msg != null) {
+                    prompt += estimateTextTokens(msg.getContent()) + 4;
+                }
+            }
+        }
+        int completion = estimateTextTokens(completionText);
+        return new TokenUsage(prompt, completion, Math.max(1, prompt + completion));
+    }
+
+    static int estimateTextTokens(String text) {
+        if (text == null || text.isBlank()) {
+            return 0;
+        }
+        int cjk = 0;
+        int other = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if ((c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)) {
+                cjk++;
+            } else if (!Character.isWhitespace(c)) {
+                other++;
+            }
+        }
+        return Math.max(1, (int) Math.ceil(cjk * 1.5 + other / 4.0));
     }
 
     private static final class ToolCallAccumulator {
