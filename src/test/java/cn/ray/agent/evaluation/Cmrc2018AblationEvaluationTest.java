@@ -69,6 +69,17 @@ class Cmrc2018AblationEvaluationTest {
         Path outDir = Path.of("target/evaluation");
         Files.createDirectories(outDir);
         Files.writeString(outDir.resolve("cmrc2018-ablation.md"), md.toString(), StandardCharsets.UTF_8);
+
+        // 回归门槛（报告先落盘再断言，门槛失败时仍可打开报告看具体退化在哪一路）：
+        // 1) 绝对门槛：贴近当前实测值（Hit@1 78.00% / MRR@5 0.8772）并留约 3pt 余量，检索质量明显倒退时 CI 直接变红
+        assertTrue(fullPipeline.hitAt1() >= 0.75, "完整管线 Hit@1 不应低于 75%，实际=" + fullPipeline.hitAt1());
+        assertTrue(fullPipeline.mrrAt5() >= 0.85, "完整管线 MRR@5 不应低于 0.85，实际=" + fullPipeline.mrrAt5());
+        // 2) 相对门槛：完整方案必须严格优于纯向量基线，证明"双路混合 + 精排"确实带来增益而不是摆设
+        RagEvaluator.PipelineSummary denseOnly = summaries.get(0);
+        assertTrue(fullPipeline.hitAt1() > denseOnly.hitAt1(),
+                "完整管线 Hit@1 应优于纯向量基线：full=" + fullPipeline.hitAt1() + " dense=" + denseOnly.hitAt1());
+        assertTrue(fullPipeline.mrrAt5() > denseOnly.mrrAt5(),
+                "完整管线 MRR@5 应优于纯向量基线：full=" + fullPipeline.mrrAt5() + " dense=" + denseOnly.mrrAt5());
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {
