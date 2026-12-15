@@ -30,3 +30,8 @@ kb:
   ingestion:
     storage-path: ./target/test-kb-sources
 
+# 测试环境关闭独立管理端口，避免多测试上下文端口冲突（MeterRegistry 仍正常自动装配）
+management:
+  server:
+    port: -1
+

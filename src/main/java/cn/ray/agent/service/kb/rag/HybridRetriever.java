@@ -4,6 +4,9 @@ import cn.ray.agent.client.EmbeddingClient;
 import cn.ray.agent.entity.DocumentChunkEntity;
 import cn.ray.agent.mapper.DocumentChunkMapper;
 import cn.ray.agent.model.RagChunk;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -42,12 +45,14 @@ public class HybridRetriever {
     private final RecallFunction semanticRecall;
     private final RecallFunction keywordRecall;
     private final Executor recallExecutor;
+    private final MeterRegistry meterRegistry;
 
     @Autowired
     public HybridRetriever(EmbeddingClient embeddingClient,
                            DocumentChunkMapper chunkMapper,
                            Bm25Searcher bm25Searcher,
-                           @Qualifier("ragRecallExecutor") Executor recallExecutor) {
+                           @Qualifier("ragRecallExecutor") Executor recallExecutor,
+                           MeterRegistry meterRegistry) {
         this(
                 (query, topK, minScore, userId, scopeTags) -> {
                     float[] queryVec = embeddingClient.embed(query);
@@ -63,15 +68,25 @@ public class HybridRetriever {
                             .build()).toList();
                 },
                 (query, topK, minScore, userId, scopeTags) -> bm25Searcher.search(query, topK, userId, scopeTags),
-                recallExecutor
+                recallExecutor,
+                meterRegistry
         );
     }
 
     /** 供单元测试与离线消融评测灵活替换任意一路召回源 */
     public HybridRetriever(RecallFunction semanticRecall, RecallFunction keywordRecall, Executor recallExecutor) {
+        this(semanticRecall, keywordRecall, recallExecutor, new SimpleMeterRegistry());
+    }
+
+    /** 供单元测试注入自定义 MeterRegistry 断言召回耗时与降级计数 */
+    public HybridRetriever(RecallFunction semanticRecall,
+                           RecallFunction keywordRecall,
+                           Executor recallExecutor,
+                           MeterRegistry meterRegistry) {
         this.semanticRecall = semanticRecall;
         this.keywordRecall = keywordRecall;
         this.recallExecutor = recallExecutor;
+        this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
     }
 
     public List<RagChunk> retrieve(String query,
@@ -87,10 +102,10 @@ public class HybridRetriever {
 
         // 双路并行召回：总耗时取决于较慢的一路，而不是两路串行相加；单路异常捕获降级不炸整条链路
         CompletableFuture<List<RagChunk>> semanticFuture = CompletableFuture.supplyAsync(
-                () -> safeRecall("语义向量", semanticRecall, query, candidateK, minScore, userId, scopeTags),
+                () -> safeRecall("语义向量", "dense", semanticRecall, query, candidateK, minScore, userId, scopeTags),
                 recallExecutor);
         CompletableFuture<List<RagChunk>> keywordFuture = CompletableFuture.supplyAsync(
-                () -> safeRecall("BM25关键词", keywordRecall, query, candidateK, minScore, userId, scopeTags),
+                () -> safeRecall("BM25关键词", "bm25", keywordRecall, query, candidateK, minScore, userId, scopeTags),
                 recallExecutor);
 
         List<RagChunk> semanticHits = semanticFuture.join();
@@ -102,17 +117,21 @@ public class HybridRetriever {
         return fused;
     }
 
-    private List<RagChunk> safeRecall(String label, RecallFunction fn, String query,
+    private List<RagChunk> safeRecall(String label, String pathTag, RecallFunction fn, String query,
                                       int topK, double minScore, Long userId, Collection<String> scopeTags) {
         if (fn == null) {
             return List.of();
         }
+        Timer.Sample sample = Timer.start(meterRegistry);
         try {
             List<RagChunk> list = fn.recall(query, topK, minScore, userId, scopeTags);
             return list != null ? list : List.of();
         } catch (Exception e) {
+            meterRegistry.counter("rag.recall.degraded", "path", pathTag).increment();
             log.warn("[HybridRAG] {}路召回异常，自动降级为单路结果: {}", label, e.getMessage());
             return List.of();
+        } finally {
+            sample.stop(meterRegistry.timer("rag.recall.duration", "path", pathTag));
         }
     }
 

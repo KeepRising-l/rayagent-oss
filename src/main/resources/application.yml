@@ -123,3 +123,13 @@ ray:
 logging:
   level:
     cn.ray.agent: INFO
+
+# 可观测性：管理端口与业务端口隔离，仅监听本机回环地址，公网无法直接访问指标
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9091}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus

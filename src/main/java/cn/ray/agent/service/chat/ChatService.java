@@ -10,6 +10,9 @@ import cn.ray.agent.service.chat.tool.AgentToolContext;
 import cn.ray.agent.service.kb.rag.RagChatService;
 import cn.ray.agent.service.session.SessionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -24,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 聊天总编排服务（把原先 9 层异步状态机和 FinalizeNode 拍平成一目了然的 3 步直白流程）：
@@ -42,6 +46,8 @@ public class ChatService {
     private final Executor chatExecutor;
     private final ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor;
     private final RateLimitService rateLimitService;
+    private final MeterRegistry meterRegistry;
+    private final AtomicInteger activeSseConnections = new AtomicInteger(0);
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${chat.sse-heartbeat-ms:15000}")
@@ -51,7 +57,7 @@ public class ChatService {
                        ReActAgentService reActAgentService,
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, null, null);
+        this(sessionService, reActAgentService, ragChatService, chatExecutor, null, null, null);
     }
 
     public ChatService(SessionService sessionService,
@@ -59,7 +65,16 @@ public class ChatService {
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor,
                        ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, null);
+        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, null, null);
+    }
+
+    public ChatService(SessionService sessionService,
+                       ReActAgentService reActAgentService,
+                       RagChatService ragChatService,
+                       @Qualifier("chatExecutor") Executor chatExecutor,
+                       ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor,
+                       RateLimitService rateLimitService) {
+        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, rateLimitService, null);
     }
 
     @Autowired
@@ -68,13 +83,18 @@ public class ChatService {
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor,
                        ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor,
-                       RateLimitService rateLimitService) {
+                       RateLimitService rateLimitService,
+                       MeterRegistry meterRegistry) {
         this.sessionService = sessionService;
         this.reActAgentService = reActAgentService;
         this.ragChatService = ragChatService;
         this.chatExecutor = chatExecutor;
         this.sseHeartbeatExecutor = sseHeartbeatExecutor;
         this.rateLimitService = rateLimitService;
+        this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
+        Gauge.builder("chat.sse.active", activeSseConnections, AtomicInteger::get)
+                .description("Current active SSE chat connections")
+                .register(this.meterRegistry);
     }
 
     public void streamChat(Long userId,
@@ -121,9 +141,17 @@ public class ChatService {
         String effectiveMode = (mode != null && !mode.isBlank()) ? mode : session.getMode();
 
         // 2. 交给专用线程池异步执行耗时的大模型流式调用，立即释放 Tomcat 容器线程
+        activeSseConnections.incrementAndGet();
+        AtomicBoolean sseReleased = new AtomicBoolean(false);
+        Runnable releaseSse = () -> {
+            if (sseReleased.compareAndSet(false, true)) {
+                activeSseConnections.decrementAndGet();
+            }
+        };
         try {
-            chatExecutor.execute(() -> runAsyncChat(userId, session, userMsg.getId(), effectiveMode, question.trim(), emitter, emitterLock, token));
+            chatExecutor.execute(() -> runAsyncChat(userId, session, userMsg.getId(), effectiveMode, question.trim(), emitter, emitterLock, token, releaseSse));
         } catch (RejectedExecutionException busy) {
+            releaseSse.run();
             log.warn("[Chat] 聊天线程池已满，拒绝请求 sessionId={}", session.getId());
             sendEvent(emitter, emitterLock, token, Map.of("error", "当前提问人数较多，请稍后再试"));
             synchronized (emitterLock) {
@@ -139,7 +167,8 @@ public class ChatService {
                               String question,
                               SseEmitter emitter,
                               Object emitterLock,
-                              StreamCancelToken token) {
+                              StreamCancelToken token,
+                              Runnable releaseSse) {
         String answerText = "";
         List<LlmMessage.CitationItem> citations = List.of();
         int consumedTokens = 0;
@@ -171,8 +200,12 @@ public class ChatService {
                 consumedTokens = agentReply.totalTokens();
             }
 
-            if (rateLimitService != null && consumedTokens > 0) {
-                rateLimitService.recordTokenUsage(userId, consumedTokens);
+            if (consumedTokens > 0) {
+                String modeTag = "kb".equalsIgnoreCase(mode) ? "kb" : "agent";
+                meterRegistry.counter("llm.tokens", "mode", modeTag).increment(consumedTokens);
+                if (rateLimitService != null) {
+                    rateLimitService.recordTokenUsage(userId, consumedTokens);
+                }
             }
 
             // 3. 落库 ASSISTANT 消息：如果用户中途点了“停止生成”，保留已生成的半截内容并标记为 CANCELLED
@@ -211,6 +244,7 @@ public class ChatService {
             synchronized (emitterLock) {
                 completeQuietly(emitter);
             }
+            releaseSse.run();
         }
     }
 

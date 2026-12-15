@@ -38,6 +38,16 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- 可观测性：Actuator 健康检查与 Micrometer + Prometheus 指标暴露 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- 传统 MyBatis 持久层（@Mapper + XML SQL） -->
         <dependency>
             <groupId>org.mybatis.spring.boot</groupId>
