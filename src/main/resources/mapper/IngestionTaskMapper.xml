@@ -14,14 +14,14 @@
         status,
         attempts,
         publish_attempts,
-        next_attempt_at,
-        published_at,
+        CAST(next_attempt_at AS TIMESTAMP) AS next_attempt_at,
+        CAST(published_at AS TIMESTAMP) AS published_at,
         CAST(lease_token AS VARCHAR) AS lease_token,
-        lease_until,
+        CAST(lease_until AS TIMESTAMP) AS lease_until,
         error_message,
-        finished_at,
-        created_at,
-        updated_at
+        CAST(finished_at AS TIMESTAMP) AS finished_at,
+        CAST(created_at AS TIMESTAMP) AS created_at,
+        CAST(updated_at AS TIMESTAMP) AS updated_at
     </sql>
 
     <insert id="insertTask">

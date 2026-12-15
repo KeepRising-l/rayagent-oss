@@ -28,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -141,21 +142,33 @@ class PgVectorIntegrationTest {
 
         CountDownLatch workerALocked = new CountDownLatch(1);
         CountDownLatch releaseWorkerA = new CountDownLatch(1);
+        AtomicReference<Throwable> workerAError = new AtomicReference<>();
 
         // 实例 A：开事务锁住 2 行后先不提交，模拟"正在投递中"
-        CompletableFuture<Set<String>> workerA = CompletableFuture.supplyAsync(() -> transactionTemplate.execute(status -> {
-            Set<String> ids = taskMapper.findPublishableTasks(now, republishBefore, 2).stream()
-                    .map(IngestionTaskEntity::getId).collect(Collectors.toSet());
-            workerALocked.countDown();
+        CompletableFuture<Set<String>> workerA = CompletableFuture.supplyAsync(() -> {
             try {
-                releaseWorkerA.await(30, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                return transactionTemplate.execute(status -> {
+                    Set<String> ids = taskMapper.findPublishableTasks(now, republishBefore, 2).stream()
+                            .map(IngestionTaskEntity::getId).collect(Collectors.toSet());
+                    workerALocked.countDown();
+                    try {
+                        releaseWorkerA.await(30, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return ids;
+                });
+            } catch (Throwable t) {
+                workerAError.set(t);
+                workerALocked.countDown();
+                throw t;
             }
-            return ids;
-        }));
+        });
 
         assertTrue(workerALocked.await(30, TimeUnit.SECONDS), "实例 A 应在超时前完成加锁");
+        if (workerAError.get() != null) {
+            fail("实例 A 执行 findPublishableTasks 抛异常", workerAError.get());
+        }
 
         // 实例 B：同时抢，SKIP LOCKED 应直接跳过 A 锁住的行，不阻塞、不重复
         Set<String> idsB = transactionTemplate.execute(status ->
