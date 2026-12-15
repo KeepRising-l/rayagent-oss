@@ -1,9 +1,13 @@
-# 单元测试 CI：单模块 Spring Boot 工程，直接在仓库根目录跑全量测试（当前 24 个用例）。
+# 单元测试 CI：单模块 Spring Boot 工程，直接在仓库根目录跑全量测试（当前 27 个用例）。
 # 覆盖：LLM 流式客户端、BM25 规模基准、CMRC2018 消融评测、MyBatis Mapper 集成、
-#       Redis 限流与 Agent 守卫、ReAct 智能体与 SSE 对话、异步入库、混合检索 RAG。
-# 测试使用 test profile：H2 内存库（MODE=PostgreSQL）、排除 RabbitMQ/Redis 自动配置、
-# Embedding 本地降级、LLM 走 Mock，不依赖真实数据库或 API key，因此无需排除任何测试。
-# 日志中 H2 不识别 pgvector `<=>` 的 SQL 报错属预期：向量召回失败后按设计降级，用例仍通过。
+#       Redis 限流与 Agent 守卫、ReAct 智能体与 SSE 对话、异步入库、混合检索 RAG、真实 pgvector 集成。
+# 两层数据库测试：
+#   1) 业务链路跑 test profile：H2 内存库（MODE=PostgreSQL）、排除 RabbitMQ/Redis 自动配置、
+#      Embedding 本地降级、LLM 走 Mock，不依赖真实数据库或 API key。日志里 H2 不识别 pgvector `<=>`
+#      的 SQL 报错属预期（向量召回失败后按设计降级）。
+#   2) PgVectorIntegrationTest 用 Testcontainers 拉起 pgvector/pgvector:pg16 并加载生产 schema.sql，
+#      真实验证向量余弦排序、BM25 SQL、FOR UPDATE SKIP LOCKED 并发抢占。runner 自带 Docker，
+#      因此这 3 个用例在 CI 中真实执行；本地无 Docker 时自动跳过（disabledWithoutDocker）。
 name: unit-tests
 
 on:

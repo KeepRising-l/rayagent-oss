@@ -27,6 +27,8 @@
         <lombok.version>1.18.34</lombok.version>
         <mybatis-spring-boot.version>3.0.3</mybatis-spring-boot.version>
         <tika.version>2.9.2</tika.version>
+        <!-- 覆盖 Spring Boot 3.3 BOM 自带的旧版 Testcontainers：GitHub Actions 新版 Docker Engine 29 抬高了最低 API 版本，旧版客户端会报 client version too old -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -109,6 +111,22 @@
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers：在 CI 中拉起真实 PostgreSQL + pgvector，验证 H2 无法覆盖的向量检索 / SKIP LOCKED 等方言行为 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
