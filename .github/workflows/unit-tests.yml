@@ -1,6 +1,7 @@
-# 单元测试 CI：单模块 Spring Boot 工程，直接在仓库根目录跑全量测试（当前 27 个用例）。
-# 覆盖：LLM 流式客户端、BM25 规模基准、CMRC2018 消融评测、MyBatis Mapper 集成、
-#       Redis 限流与 Agent 守卫、ReAct 智能体与 SSE 对话、异步入库、混合检索 RAG、真实 pgvector 集成。
+# 单元测试 CI：单模块 Spring Boot 工程，直接在仓库根目录跑全量测试（当前 29 个用例）。
+# 覆盖：LLM 流式客户端、BM25 规模基准、CMRC2018 消融评测与回归门槛、MyBatis Mapper 集成、
+#       Redis 限流与 Agent 守卫、ReAct 智能体与 SSE 对话、异步入库、混合检索 RAG、
+#       Micrometer 可观测性指标、真实 pgvector 集成。
 # 两层数据库测试：
 #   1) 业务链路跑 test profile：H2 内存库（MODE=PostgreSQL）、排除 RabbitMQ/Redis 自动配置、
 #      Embedding 本地降级、LLM 走 Mock，不依赖真实数据库或 API key。日志里 H2 不识别 pgvector `<=>`
@@ -18,9 +19,9 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17

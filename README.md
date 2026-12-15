@@ -117,18 +117,35 @@ flowchart LR
 
 ---
 
+## 可观测性与监控指标
+
+项目接入 **Spring Boot Actuator + Micrometer + Prometheus**，管理端口与业务端口物理隔离（默认监听 `127.0.0.1:9091`，仅本机或内网采集器可访问，公网不可达；暴露 `health` / `metrics` / `prometheus`）：
+
+| 指标名 | 类型 | 标签 | 说明 |
+| :--- | :---: | :---: | :--- |
+| `rag.recall.duration` | Timer | `path=dense\|bm25` | 语义向量路与 BM25 关键词路各自召回耗时 |
+| `rag.recall.degraded` | Counter | `path=dense\|bm25` | 单路召回异常触发自动降级的次数 |
+| `llm.tokens` | Counter | `mode=kb\|agent` | RAG 与 ReAct 两种模式累计消耗的 Token 数 |
+| `chat.sse.active` | Gauge | — | 当前活跃的 SSE 流式长连接数（异常/取消/拒绝均保证归零） |
+
+---
+
 ## 快速开始
 
-### 1. 零外部依赖一键跑通全部测试与消融评测（推荐）
+### 1. 测试策略与一键验证（含真实 pgvector 与评测回归门槛）
 
-测试套件使用 **H2（PostgreSQL 兼容模式）** 与可控替身，无需启动 PostgreSQL、RabbitMQ 或配置外部 API Key，克隆后可直接验证全部 4 条核心链路与 CMRC 2018 消融指标：
+测试套件分为三层，运行 `mvn -B test` 即可自动执行全部 29 个用例：
+
+1. **业务链路单测/集成测（H2 PostgreSQL 模式）**：无需本地数据库、RabbitMQ、Redis 或外部 API Key，覆盖 SSE 流解析、心跳断连取消、Outbox 异步入库、Hybrid RAG 降级、Redis 限流与 LoopGuard、Micrometer 指标。
+2. **真实 PostgreSQL + pgvector 集成测（Testcontainers）**：`PgVectorIntegrationTest` 拉起 `pgvector/pgvector:pg16` 并加载生产 `schema.sql`，真实验证 `<=>` 余弦距离排序、HNSW 索引、BM25 SQL 与多实例 `FOR UPDATE SKIP LOCKED` 并发抢占（本地未安装 Docker 时自动跳过，GitHub Actions 上真实执行）。
+3. **CMRC 2018 评测回归门槛**：`Cmrc2018AblationEvaluationTest` 除生成四路消融报告外，强制断言完整管线 `Hit@1 >= 75%`、`MRR@5 >= 0.85` 且严格优于纯向量基线，防止后续改动导致检索质量退化。
 
 ```bash
-# 运行全部 11 项测试（含 SSE 流解析、MyBatis Mapper、ReAct、Outbox 入库、Hybrid RAG 与 CMRC2018 评测）
-mvn test
+# 运行全部 29 个用例（无 Docker 环境自动跳过 3 个 Testcontainers 用例，CI 环境全量执行）
+mvn -B test
 
 # 单独运行 CMRC 2018 四路消融评测并生成报告
-mvn test -Dtest=Cmrc2018AblationEvaluationTest
+mvn -B test -Dtest=Cmrc2018AblationEvaluationTest
 ```
 
 ### 2. 本地完整运行后端服务
