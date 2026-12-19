@@ -68,7 +68,7 @@
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
 
-        <!-- Redis（Query Embedding 缓存 + Lua 原子滑动/日额度 Token 限流） -->
+        <!-- Redis（Query Embedding 与热点知识读缓存） -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>

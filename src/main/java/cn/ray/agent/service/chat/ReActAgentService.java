@@ -37,7 +37,6 @@ public class ReActAgentService {
     private final LlmClient llmClient;
     private final SessionService sessionService;
     private final List<AgentTool> tools;
-    private final LoopGuard loopGuard;
 
     @Value("${agent.max-steps:6}")
     private int maxSteps = 6;
@@ -45,19 +44,11 @@ public class ReActAgentService {
     @Value("${agent.history-limit:10}")
     private int historyLimit = 10;
 
-    public ReActAgentService(LlmClient llmClient, SessionService sessionService, List<AgentTool> tools) {
-        this(llmClient, sessionService, tools, new LoopGuard());
-    }
-
     @Autowired
-    public ReActAgentService(LlmClient llmClient,
-                             SessionService sessionService,
-                             List<AgentTool> tools,
-                             LoopGuard loopGuard) {
+    public ReActAgentService(LlmClient llmClient, SessionService sessionService, List<AgentTool> tools) {
         this.llmClient = llmClient;
         this.sessionService = sessionService;
         this.tools = tools;
-        this.loopGuard = loopGuard == null ? new LoopGuard() : loopGuard;
     }
 
     public record AgentReply(String content, List<LlmMessage.CitationItem> citations, int totalTokens) {
@@ -101,12 +92,10 @@ public class ReActAgentService {
         StringBuilder fullAnswer = new StringBuilder();
         List<LlmMessage.CitationItem> collectedCitations = new ArrayList<>();
         Set<String> seenCitationKeys = new HashSet<>();
-        LoopGuard.Tracker loopTracker = loopGuard.newTracker();
         int totalTokens = 0;
-        boolean loopCircuitBroken = false;
 
-        // 2. ReAct 核心主循环（maxSteps 上限 + LoopGuard 同参连调/震荡熔断）
-        for (int step = 1; step <= Math.max(1, maxSteps) && !loopCircuitBroken; step++) {
+        // 2. ReAct 核心主循环（有界步数上限，超步后强制无工具收口）
+        for (int step = 1; step <= Math.max(1, maxSteps); step++) {
             if (token.isCancelled()) {
                 return new AgentReply(fullAnswer.toString(), collectedCitations, totalTokens);
             }
@@ -140,26 +129,16 @@ public class ReActAgentService {
                     return new AgentReply(fullAnswer.toString(), collectedCitations, totalTokens);
                 }
 
-                LoopGuard.CheckOutcome guardCheck = loopTracker.evaluate(call.getName(), call.getArguments());
+                if (onToolCall != null) {
+                    onToolCall.accept(call.getName());
+                }
+                AgentTool tool = toolMap.get(call.getName());
                 AgentTool.ToolResult toolResult;
-                if (!guardCheck.allowed()) {
-                    log.warn("[ReAct] LoopGuard 拦截重复/震荡调用 session={} tool={}", sessionId, call.getName());
+                if (tool == null) {
                     toolResult = AgentTool.ToolResult.textOnly(
-                            "{\"available\":false,\"loop_blocked\":true,\"error\":\"" + guardCheck.reason() + "\"}");
-                    if (guardCheck.circuitBreak()) {
-                        loopCircuitBroken = true;
-                    }
+                            "{\"available\":false,\"error\":\"未知工具: " + call.getName() + "\"}");
                 } else {
-                    if (onToolCall != null) {
-                        onToolCall.accept(call.getName());
-                    }
-                    AgentTool tool = toolMap.get(call.getName());
-                    if (tool == null) {
-                        toolResult = AgentTool.ToolResult.textOnly(
-                                "{\"available\":false,\"error\":\"未知工具: " + call.getName() + "\"}");
-                    } else {
-                        toolResult = tool.execute(call.getArguments(), toolContext);
-                    }
+                    toolResult = tool.execute(call.getArguments(), toolContext);
                 }
 
                 for (LlmMessage.CitationItem citation : toolResult.citations()) {
@@ -174,12 +153,10 @@ public class ReActAgentService {
             }
         }
 
-        // 4. 兜底收口：达到 maxSteps 或 LoopGuard 触发熔断，传空工具列表（tools=List.of()）强制模型根据已有资料立刻总结收尾
+        // 4. 兜底收口：达到 maxSteps 上限时，传空工具列表（tools=List.of()）强制模型根据已有资料立刻总结收尾
         if (!token.isCancelled()) {
-            String reasonHint = loopCircuitBroken
-                    ? "注意：检测到连续重复或震荡调用工具已被熔断，请直接基于已有信息给出最终回答。"
-                    : "注意：工具调用次数已达上限，请直接基于已有工具结果给出最终回答。";
-            log.warn("[ReAct] session={} 强制无工具总结收尾 circuitBroken={}", sessionId, loopCircuitBroken);
+            String reasonHint = "注意：工具调用次数已达上限，请直接基于已有工具结果给出最终回答。";
+            log.warn("[ReAct] session={} 达到 maxSteps={}，强制无工具总结收尾", sessionId, maxSteps);
             Consumer<String> finalDelta = wrapParagraphSeparator(fullAnswer, onDelta);
             LlmClient.StreamResult summary = llmClient.streamChat(
                     systemPrompt + "\n" + reasonHint,

@@ -92,7 +92,7 @@ class ObservabilityMetricsTest {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             ChatService chatService = new ChatService(
-                    sessionService, reActAgentService, ragChatService, pool, null, null, registry);
+                    sessionService, reActAgentService, ragChatService, pool, null, registry);
             Gauge activeGauge = registry.find("chat.sse.active").gauge();
             assertNotNull(activeGauge);
             assertEquals(0.0, activeGauge.value());

@@ -103,17 +103,10 @@ auth:
 chat:
   sse-heartbeat-ms: ${CHAT_SSE_HEARTBEAT_MS:15000}
 
-# Redis 缓存、Lua 限流、LoopGuard 与 web_fetch SSRF 防护配置
+# Redis 缓存与 web_fetch SSRF 防护配置
 ray:
   cache:
     embedding-ttl-hours: ${RAY_EMBEDDING_CACHE_TTL_HOURS:24}
-  rate-limit:
-    qpm-limit: ${RAY_RATE_LIMIT_QPM:20}
-    window-seconds: ${RAY_RATE_LIMIT_WINDOW_SECONDS:60}
-    daily-token-quota: ${RAY_DAILY_TOKEN_QUOTA:200000}
-  agent:
-    max-same-call: ${RAY_LOOP_MAX_SAME_CALL:2}
-    circuit-break-threshold: ${RAY_LOOP_CIRCUIT_THRESHOLD:2}
   web-fetch:
     timeout-seconds: ${RAY_WEB_FETCH_TIMEOUT_SECONDS:8}
     max-bytes: ${RAY_WEB_FETCH_MAX_BYTES:524288}

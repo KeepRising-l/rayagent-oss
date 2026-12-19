@@ -12,7 +12,6 @@ import cn.ray.agent.service.chat.tool.KbSearchTool;
 import cn.ray.agent.service.kb.ingestion.IngestionService;
 import cn.ray.agent.service.kb.rag.RagChatService;
 import cn.ray.agent.service.session.SessionService;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -39,8 +38,6 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,9 +62,6 @@ class ReActAgentAndChatFlowTest {
     private RagChatService ragChatService;
 
     @Autowired
-    private RateLimitService rateLimitService;
-
-    @Autowired
     private IngestionService ingestionService;
 
     @Autowired
@@ -75,11 +69,6 @@ class ReActAgentAndChatFlowTest {
 
     @MockBean
     private LlmClient llmClient;
-
-    @BeforeEach
-    void resetRateLimitState() {
-        rateLimitService.resetLocalState();
-    }
 
     @MockBean
     private TavilyClient tavilyClient;
@@ -155,7 +144,7 @@ class ReActAgentAndChatFlowTest {
             Consumer<String> onDelta = invocation.getArgument(3);
             if (toolsArg != null && !toolsArg.isEmpty()) {
                 int n = distinctStep.incrementAndGet();
-                // 每次换不同参数测试真正跑满 maxSteps=6 上限（不被 LoopGuard 同参提前拦截）
+                // 持续返回工具调用以验证跑满 maxSteps=6 上限后强制无工具收口
                 return new LlmClient.StreamResult("", List.of(
                         new LlmMessage.ToolCall("call_loop_" + n, "web_search", "{\"query\":\"loop-" + n + "\"}")
                 ), "tool_calls");
@@ -229,52 +218,6 @@ class ReActAgentAndChatFlowTest {
     }
 
     @Test
-    void loopGuardBreaksRepeatedToolCallsEarlyWithoutBurningTavilyQuota() {
-        when(tavilyClient.search(eq("Redis热点key"), anyInt())).thenReturn(List.of(
-                new TavilyClient.SearchHit("Redis 热点优化", "https://redis.io/hotkey", "本地缓存加随机后缀分片", 0.9)
-        ));
-
-        AtomicInteger llmRounds = new AtomicInteger(0);
-        when(llmClient.streamChat(anyString(), anyList(), anyList(), any(), any(StreamCancelToken.class))).thenAnswer(invocation -> {
-            List<?> toolsArg = invocation.getArgument(2);
-            @SuppressWarnings("unchecked")
-            Consumer<String> onDelta = invocation.getArgument(3);
-            if (toolsArg == null || toolsArg.isEmpty()) {
-                String finalAns = "已及时熔断重复调用，建议使用本地缓存与分片策略。";
-                if (onDelta != null) {
-                    onDelta.accept(finalAns);
-                }
-                return new LlmClient.StreamResult(finalAns, List.of(), "stop",
-                        new LlmClient.TokenUsage(50, 20, 70));
-            }
-            int round = llmRounds.incrementAndGet();
-            if (round == 1) {
-                return new LlmClient.StreamResult("", List.of(
-                        new LlmMessage.ToolCall("c1", "web_search", "{\"query\":\"Redis热点key\",\"numResults\":5}")
-                ), "tool_calls", new LlmClient.TokenUsage(20, 10, 30));
-            }
-            // 第 2、3 轮换了 JSON 键顺序重复同样参数，触发 LoopGuard 拦截并达阈值 2 后直接熔断
-            return new LlmClient.StreamResult("", List.of(
-                    new LlmMessage.ToolCall("c" + round, "web_search", "{\"numResults\":5,\"query\":\"Redis热点key\"}")
-            ), "tool_calls", new LlmClient.TokenUsage(20, 10, 30));
-        });
-
-        var session = sessionService.createSession(4L, "agent", "ALL", "LoopGuard测试");
-        var userMsg = sessionService.saveMessage(session.getId(), 4L, "USER", "查热点key", "DONE", null);
-        List<String> executedTools = new ArrayList<>();
-
-        ReActAgentService.AgentReply reply = reActAgentService.chat(
-                session.getId(), userMsg.getId(), "查热点key",
-                delta -> {}, executedTools::add, new StreamCancelToken(),
-                new AgentToolContext(4L, session.getId(), "ALL"));
-
-        verify(tavilyClient, times(1)).search(eq("Redis热点key"), anyInt());
-        assertEquals(1, executedTools.size(), "第 2、3 轮重复调用已被拦截且未再执行 Tavily");
-        assertEquals(160, reply.totalTokens());
-        assertTrue(reply.content().contains("及时熔断"));
-    }
-
-    @Test
     void kbSearchToolEnforcesTenantIsolationAndReturnsChunkCitationsInAgentMode() {
         var u1 = ingestionService.submitUpload("gray-release.md", "灰度发布规范",
                 new ByteArrayInputStream("# 灰度发布\n采用网关权重切分与染色 Header 控制灰度发布流量。".getBytes(StandardCharsets.UTF_8)),
@@ -328,22 +271,5 @@ class ReActAgentAndChatFlowTest {
         assertEquals("灰度发布规范", reply.citations().get(0).getTitle());
         assertNotNull(reply.citations().get(0).getChunkId());
         assertEquals(110, reply.totalTokens());
-    }
-
-    @Test
-    void rateLimiterBlocksOverQuotaRequestOverHttpSseBeforePersistingUserMessage() throws Exception {
-        rateLimitService.recordTokenUsage(1L, 300_000);
-        int beforeSessions = sessionService.listSessions(1L, "agent").size();
-
-        MvcResult result = mockMvc.perform(post("/api/chat/stream")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"额度耗尽后尝试提问\",\"mode\":\"agent\"}"))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertTrue(body.contains("Token 额度已用完"));
-        assertEquals(beforeSessions, sessionService.listSessions(1L, "agent").size(),
-                "被限流拒绝的请求不得污染数据库新建空会话");
     }
 }

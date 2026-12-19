@@ -45,7 +45,6 @@ public class ChatService {
     private final RagChatService ragChatService;
     private final Executor chatExecutor;
     private final ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor;
-    private final RateLimitService rateLimitService;
     private final MeterRegistry meterRegistry;
     private final AtomicInteger activeSseConnections = new AtomicInteger(0);
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -57,7 +56,7 @@ public class ChatService {
                        ReActAgentService reActAgentService,
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, null, null, null);
+        this(sessionService, reActAgentService, ragChatService, chatExecutor, null, null);
     }
 
     public ChatService(SessionService sessionService,
@@ -65,16 +64,7 @@ public class ChatService {
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor,
                        ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, null, null);
-    }
-
-    public ChatService(SessionService sessionService,
-                       ReActAgentService reActAgentService,
-                       RagChatService ragChatService,
-                       @Qualifier("chatExecutor") Executor chatExecutor,
-                       ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor,
-                       RateLimitService rateLimitService) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, rateLimitService, null);
+        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, null);
     }
 
     @Autowired
@@ -83,14 +73,12 @@ public class ChatService {
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor,
                        ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor,
-                       RateLimitService rateLimitService,
                        MeterRegistry meterRegistry) {
         this.sessionService = sessionService;
         this.reActAgentService = reActAgentService;
         this.ragChatService = ragChatService;
         this.chatExecutor = chatExecutor;
         this.sseHeartbeatExecutor = sseHeartbeatExecutor;
-        this.rateLimitService = rateLimitService;
         this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
         Gauge.builder("chat.sse.active", activeSseConnections, AtomicInteger::get)
                 .description("Current active SSE chat connections")
@@ -114,19 +102,6 @@ public class ChatService {
                            StreamCancelToken cancelToken) {
         StreamCancelToken token = cancelToken == null ? new StreamCancelToken() : cancelToken;
         Object emitterLock = new Object();
-
-        // 0. Redis Lua 原子滑动窗口 + 日额度 Token 前置拦截：在写入会话与提交线程池前快速拒绝限流请求
-        if (rateLimitService != null) {
-            try {
-                rateLimitService.checkAndAcquire(userId);
-            } catch (BizException rateLimited) {
-                sendEvent(emitter, emitterLock, token, Map.of("error", rateLimited.getMessage()));
-                synchronized (emitterLock) {
-                    completeQuietly(emitter);
-                }
-                return;
-            }
-        }
 
         // 1. 同步准备会话与用户消息落库（为什么在进异步池前就落库 USER 消息？
         //    第一，参数或越权问题能立刻快速失败；第二，拿到明确的 userMsg.id 作为本轮历史查询上界，并发提问绝不串台）
@@ -203,9 +178,6 @@ public class ChatService {
             if (consumedTokens > 0) {
                 String modeTag = "kb".equalsIgnoreCase(mode) ? "kb" : "agent";
                 meterRegistry.counter("llm.tokens", "mode", modeTag).increment(consumedTokens);
-                if (rateLimitService != null) {
-                    rateLimitService.recordTokenUsage(userId, consumedTokens);
-                }
             }
 
             // 3. 落库 ASSISTANT 消息：如果用户中途点了“停止生成”，保留已生成的半截内容并标记为 CANCELLED

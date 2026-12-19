@@ -134,14 +134,14 @@ flowchart LR
 
 ### 1. 测试策略与一键验证（含真实 pgvector 与评测回归门槛）
 
-测试套件分为三层，运行 `mvn -B test` 即可自动执行全部 29 个用例：
+测试套件分为三层，运行 `mvn -B test` 即可自动执行全部 25 个用例：
 
-1. **业务链路单测/集成测（H2 PostgreSQL 模式）**：无需本地数据库、RabbitMQ、Redis 或外部 API Key，覆盖 SSE 流解析、心跳断连取消、Outbox 异步入库、Hybrid RAG 降级、Redis 限流与 LoopGuard、Micrometer 指标。
+1. **业务链路单测/集成测（H2 PostgreSQL 模式）**：无需本地数据库、RabbitMQ、Redis 或外部 API Key，覆盖 SSE 流解析、心跳断连取消、Outbox 异步入库、Hybrid RAG 降级、Query Embedding 缓存与 SSRF 防护、Micrometer 指标。
 2. **真实 PostgreSQL + pgvector 集成测（Testcontainers）**：`PgVectorIntegrationTest` 拉起 `pgvector/pgvector:pg16` 并加载生产 `schema.sql`，真实验证 `<=>` 余弦距离排序、HNSW 索引、BM25 SQL 与多实例 `FOR UPDATE SKIP LOCKED` 并发抢占（本地未安装 Docker 时自动跳过，GitHub Actions 上真实执行）。
 3. **CMRC 2018 评测回归门槛**：`Cmrc2018AblationEvaluationTest` 除生成四路消融报告外，强制断言完整管线 `Hit@1 >= 75%`、`MRR@5 >= 0.85` 且严格优于纯向量基线，防止后续改动导致检索质量退化。
 
 ```bash
-# 运行全部 29 个用例（无 Docker 环境自动跳过 3 个 Testcontainers 用例，CI 环境全量执行）
+# 运行全部 25 个用例（无 Docker 环境自动跳过 3 个 Testcontainers 用例，CI 环境全量执行）
 mvn -B test
 
 # 单独运行 CMRC 2018 四路消融评测并生成报告

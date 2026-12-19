@@ -1,7 +1,6 @@
 package cn.ray.agent.service.chat;
 
 import cn.ray.agent.client.EmbeddingClient;
-import cn.ray.agent.common.BizException;
 import cn.ray.agent.service.chat.tool.AgentTool;
 import cn.ray.agent.service.chat.tool.SsrfGuard;
 import cn.ray.agent.service.chat.tool.WebFetchTool;
@@ -9,7 +8,6 @@ import cn.ray.agent.service.kb.rag.QueryEmbeddingCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.net.ssl.SSLSession;
@@ -65,77 +63,6 @@ class Batch3GuardAndRedisTest {
         float[] fallbackVec = client.embed("Redis 故障降级查询");
         assertNotNull(fallbackVec);
         assertEquals(EmbeddingClient.DEFAULT_DIM, fallbackVec.length);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void rateLimitServiceEnforcesRedisLuaCodesAndLocalSlidingAndDailyTokenQuotas() {
-        // 1. 验证 Redis Lua 模式严格传出 Cluster 同槽 HashTag Key 与判定 -1 / -2 拦截码
-        StringRedisTemplate redis = mock(StringRedisTemplate.class);
-        RateLimitService redisLimiter = new RateLimitService(redis);
-        when(redis.execute(eq(RateLimitService.ACQUIRE_LUA_SCRIPT), anyList(), any(), any(), any(), any(), any()))
-                .thenReturn(1L)
-                .thenReturn(-1L)
-                .thenReturn(-2L);
-
-        assertDoesNotThrow(() -> redisLimiter.checkAndAcquire(101L));
-
-        BizException qpmEx = assertThrows(BizException.class, () -> redisLimiter.checkAndAcquire(101L));
-        assertEquals(429, qpmEx.getCode());
-        assertTrue(qpmEx.getMessage().contains("分钟级滑动限流"));
-
-        BizException quotaEx = assertThrows(BizException.class, () -> redisLimiter.checkAndAcquire(101L));
-        assertEquals(429, quotaEx.getCode());
-        assertTrue(quotaEx.getMessage().contains("Token 额度已用完"));
-
-        verify(redis, times(3)).execute(
-                any(RedisScript.class),
-                argThat((List<String> keys) -> keys.size() == 2
-                        && keys.get(0).contains("{101}") && keys.get(1).contains("{101}")),
-                any(), any(), any(), any(), any());
-
-        // 2. 验证无 Redis 内存兜底模式的滑动窗口（2 次/60s）与日额度（100 Token）
-        RateLimitService localLimiter = new RateLimitService((StringRedisTemplate) null);
-        ReflectionTestUtils.setField(localLimiter, "qpmLimit", 5);
-        ReflectionTestUtils.setField(localLimiter, "dailyTokenQuota", 100L);
-
-        localLimiter.checkAndAcquire(202L);
-        localLimiter.recordTokenUsage(202L, 100);
-        assertEquals(100L, localLimiter.getUsedDailyTokens(202L));
-        BizException localQuotaEx = assertThrows(BizException.class, () -> localLimiter.checkAndAcquire(202L));
-        assertTrue(localQuotaEx.getMessage().contains("Token 额度"));
-
-        ReflectionTestUtils.setField(localLimiter, "qpmLimit", 2);
-        ReflectionTestUtils.setField(localLimiter, "dailyTokenQuota", 10000L);
-        localLimiter.checkAndAcquire(303L);
-        localLimiter.checkAndAcquire(303L);
-        BizException localQpmEx = assertThrows(BizException.class, () -> localLimiter.checkAndAcquire(303L));
-        assertTrue(localQpmEx.getMessage().contains("滑动限流"));
-    }
-
-    @Test
-    void loopGuardDetectsCanonicalDuplicateAndPingPongOscillation() {
-        // 1. 严格同参连调拦截 + 熔断阈值验证
-        LoopGuard strictGuard = new LoopGuard(2, 2);
-        LoopGuard.Tracker strictTracker = strictGuard.newTracker();
-        assertTrue(strictTracker.evaluate("web_search", "{\"a\":1,\"b\":2}").allowed());
-        LoopGuard.CheckOutcome second = strictTracker.evaluate("web_search", "{\"b\": 2, \"a\": 1}");
-        assertFalse(second.allowed());
-        assertFalse(second.circuitBreak(), "第 1 次拦截暂不直接熔断，先给模型换参纠偏机会");
-        LoopGuard.CheckOutcome third = strictTracker.evaluate("web_search", "{\"a\":1,\"b\":2}");
-        assertFalse(third.allowed());
-        assertTrue(third.circuitBreak(), "累计达到熔断阈值 2 后应立即跳出工具循环收尾");
-
-        // 2. 在允许单次重试（maxSameCall=3）的配置下独立验证 A -> B -> A -> B 震荡检测
-        LoopGuard oscGuard = new LoopGuard(3, 1);
-        LoopGuard.Tracker oscTracker = oscGuard.newTracker();
-        assertTrue(oscTracker.evaluate("web_fetch", "{\"url\":\"https://a.com\"}").allowed());
-        assertTrue(oscTracker.evaluate("web_fetch", "{\"url\":\"https://b.com\"}").allowed());
-        assertTrue(oscTracker.evaluate("web_fetch", "{\"url\":\"https://a.com\"}").allowed());
-        LoopGuard.CheckOutcome osc = oscTracker.evaluate("web_fetch", "{\"url\":\"https://b.com\"}");
-        assertFalse(osc.allowed());
-        assertTrue(osc.reason().contains("震荡"));
-        assertTrue(osc.circuitBreak());
     }
 
     @Test
