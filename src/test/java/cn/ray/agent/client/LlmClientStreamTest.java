@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,7 +74,7 @@ class LlmClientStreamTest {
 
         LlmClient.StreamResult res = llmClient.streamChat(
                 "sys", List.of(LlmMessage.user("查一下")), List.of(dummyTool),
-                deltas::add, new AtomicBoolean(false));
+                deltas::add, new StreamCancelToken());
 
         assertEquals("我先帮你搜索", res.content());
         assertEquals(List.of("我先帮你搜索"), deltas);
@@ -104,15 +103,15 @@ class LlmClientStreamTest {
         mockServer.start();
         ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
 
-        AtomicBoolean cancelled = new AtomicBoolean(false);
+        StreamCancelToken cancelToken = new StreamCancelToken();
         List<String> deltas = new ArrayList<>();
         LlmClient.StreamResult res = llmClient.streamChat(
                 "sys", List.of(LlmMessage.user("你好")), List.of(),
                 delta -> {
                     deltas.add(delta);
-                    cancelled.set(true);
+                    cancelToken.cancel();
                 },
-                cancelled);
+                cancelToken);
 
         assertEquals("第一段", res.content());
         assertEquals(1, deltas.size());

@@ -2,7 +2,6 @@ package cn.ray.agent.service.chat;
 
 import cn.ray.agent.common.BizException;
 import cn.ray.agent.common.StreamCancelToken;
-import cn.ray.agent.config.ThreadPoolConfig;
 import cn.ray.agent.entity.ChatMessageEntity;
 import cn.ray.agent.entity.ChatSession;
 import cn.ray.agent.model.LlmMessage;
@@ -16,16 +15,12 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -33,8 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 聊天总编排服务（把原先 9 层异步状态机和 FinalizeNode 拍平成一目了然的 3 步直白流程）：
  *
  * 第 1 步（请求线程同步执行）：校验会话 -> 先把用户的提问插入 chat_message 表拿到自增 ID。
- * 第 2 步（投递 chatExecutor 异步线程）：按 mode 分发给 ReActAgentService 或 RagChatService，实时往 SseEmitter 推增量文本。
- * 第 3 步（异步收尾）：把生成的完整回复和引用 JSON 存入 chat_message 表 -> 推送 message/done 事件并关闭 SseEmitter。
+ * 第 2 步（投递 chatExecutor 异步线程）：按 mode 分发给 ReActAgentService 或 RagChatService，通过 ChatEventSink 实时推增量事件。
+ * 第 3 步（异步收尾）：把生成的完整回复和引用 JSON 存入 chat_message 表 -> 推送 message/done 事件并关闭输出会话。
  */
 @Slf4j
 @Service
@@ -44,41 +39,20 @@ public class ChatService {
     private final ReActAgentService reActAgentService;
     private final RagChatService ragChatService;
     private final Executor chatExecutor;
-    private final ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor;
     private final MeterRegistry meterRegistry;
     private final AtomicInteger activeSseConnections = new AtomicInteger(0);
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Value("${chat.sse-heartbeat-ms:15000}")
-    private long sseHeartbeatMs = 15000L;
-
-    public ChatService(SessionService sessionService,
-                       ReActAgentService reActAgentService,
-                       RagChatService ragChatService,
-                       @Qualifier("chatExecutor") Executor chatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, null, null);
-    }
-
-    public ChatService(SessionService sessionService,
-                       ReActAgentService reActAgentService,
-                       RagChatService ragChatService,
-                       @Qualifier("chatExecutor") Executor chatExecutor,
-                       ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor) {
-        this(sessionService, reActAgentService, ragChatService, chatExecutor, sseHeartbeatExecutor, null);
-    }
 
     @Autowired
     public ChatService(SessionService sessionService,
                        ReActAgentService reActAgentService,
                        RagChatService ragChatService,
                        @Qualifier("chatExecutor") Executor chatExecutor,
-                       ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor,
                        MeterRegistry meterRegistry) {
         this.sessionService = sessionService;
         this.reActAgentService = reActAgentService;
         this.ragChatService = ragChatService;
         this.chatExecutor = chatExecutor;
-        this.sseHeartbeatExecutor = sseHeartbeatExecutor;
         this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
         Gauge.builder("chat.sse.active", activeSseConnections, AtomicInteger::get)
                 .description("Current active SSE chat connections")
@@ -89,20 +63,7 @@ public class ChatService {
                            String sessionIdStr,
                            String mode,
                            String question,
-                           SseEmitter emitter,
-                           AtomicBoolean cancelled) {
-        streamChat(userId, sessionIdStr, mode, question, emitter, new StreamCancelToken(cancelled));
-    }
-
-    public void streamChat(Long userId,
-                           String sessionIdStr,
-                           String mode,
-                           String question,
-                           SseEmitter emitter,
-                           StreamCancelToken cancelToken) {
-        StreamCancelToken token = cancelToken == null ? new StreamCancelToken() : cancelToken;
-        Object emitterLock = new Object();
-
+                           ChatEventSink sink) {
         // 1. 同步准备会话与用户消息落库（为什么在进异步池前就落库 USER 消息？
         //    第一，参数或越权问题能立刻快速失败；第二，拿到明确的 userMsg.id 作为本轮历史查询上界，并发提问绝不串台）
         ChatSession session = sessionService.getOrCreateSession(userId, sessionIdStr, mode);
@@ -110,8 +71,8 @@ public class ChatService {
         ChatMessageEntity userMsg = sessionService.saveMessage(
                 session.getId(), userId, "USER", question.trim(), "DONE", null);
 
-        sendEvent(emitter, emitterLock, token, Map.of("session_id", session.getId()));
-        sendEvent(emitter, emitterLock, token, Map.of("status", "thinking"));
+        sink.send(Map.of("session_id", session.getId()));
+        sink.send(Map.of("status", "thinking"));
 
         String effectiveMode = (mode != null && !mode.isBlank()) ? mode : session.getMode();
 
@@ -124,14 +85,12 @@ public class ChatService {
             }
         };
         try {
-            chatExecutor.execute(() -> runAsyncChat(userId, session, userMsg.getId(), effectiveMode, question.trim(), emitter, emitterLock, token, releaseSse));
+            chatExecutor.execute(() -> runAsyncChat(userId, session, userMsg.getId(), effectiveMode, question.trim(), sink, releaseSse));
         } catch (RejectedExecutionException busy) {
             releaseSse.run();
             log.warn("[Chat] 聊天线程池已满，拒绝请求 sessionId={}", session.getId());
-            sendEvent(emitter, emitterLock, token, Map.of("error", "当前提问人数较多，请稍后再试"));
-            synchronized (emitterLock) {
-                completeQuietly(emitter);
-            }
+            sink.send(Map.of("error", "当前提问人数较多，请稍后再试"));
+            sink.complete();
         }
     }
 
@@ -140,34 +99,33 @@ public class ChatService {
                               Long currentUserMsgId,
                               String mode,
                               String question,
-                              SseEmitter emitter,
-                              Object emitterLock,
-                              StreamCancelToken token,
+                              ChatEventSink sink,
                               Runnable releaseSse) {
+        StreamCancelToken token = sink.cancelToken();
         String answerText = "";
         List<LlmMessage.CitationItem> citations = List.of();
         int consumedTokens = 0;
-        ScheduledFuture<?> heartbeatTask = startHeartbeat(session.getId(), emitter, emitterLock, token);
+        sink.startHeartbeat(session.getId());
         try {
             if ("kb".equalsIgnoreCase(mode)) {
-                sendEvent(emitter, emitterLock, token, Map.of("status", "retrieving"));
+                sink.send(Map.of("status", "retrieving"));
                 RagChatService.RagReply ragReply = ragChatService.answer(
                         userId, session.getId(), currentUserMsgId, session.getScopeTag(), question,
-                        delta -> sendEvent(emitter, emitterLock, token, Map.of("content", delta)),
+                        delta -> sink.send(Map.of("content", delta)),
                         token);
                 answerText = ragReply.content();
                 citations = ragReply.citations();
                 consumedTokens = ragReply.totalTokens();
                 if (ragReply.missed()) {
-                    sendEvent(emitter, emitterLock, token, Map.of("miss", true));
+                    sink.send(Map.of("miss", true));
                 }
             } else {
-                sendEvent(emitter, emitterLock, token, Map.of("status", "generating"));
+                sink.send(Map.of("status", "generating"));
                 AgentToolContext toolContext = new AgentToolContext(userId, session.getId(), session.getScopeTag());
                 ReActAgentService.AgentReply agentReply = reActAgentService.chat(
                         session.getId(), currentUserMsgId, question,
-                        delta -> sendEvent(emitter, emitterLock, token, Map.of("content", delta)),
-                        toolName -> sendEvent(emitter, emitterLock, token, Map.of("tool_call", toolName)),
+                        delta -> sink.send(Map.of("content", delta)),
+                        toolName -> sink.send(Map.of("tool_call", toolName)),
                         token,
                         toolContext);
                 answerText = agentReply.content();
@@ -189,85 +147,29 @@ public class ChatService {
 
                 if (!token.isCancelled()) {
                     if (!citations.isEmpty()) {
-                        sendEvent(emitter, emitterLock, token, Map.of("citations", citations));
+                        sink.send(Map.of("citations", citations));
                     }
-                    sendEvent(emitter, emitterLock, token, Map.of("message", Map.of(
+                    sink.send(Map.of("message", Map.of(
                             "id", saved.getId(),
                             "content", saved.getContent()
                     )));
-                    sendEvent(emitter, emitterLock, token, Map.of("done", true));
+                    sink.send(Map.of("done", true));
                 }
             } else if (!token.isCancelled()) {
-                sendEvent(emitter, emitterLock, token, Map.of("done", true));
+                sink.send(Map.of("done", true));
             }
         } catch (BizException e) {
             if (!token.isCancelled()) {
-                sendEvent(emitter, emitterLock, token, Map.of("error", e.getMessage()));
+                sink.send(Map.of("error", e.getMessage()));
             }
         } catch (Exception e) {
             if (!token.isCancelled()) {
                 log.error("[Chat] 异步问答处理异常 sessionId={}", session.getId(), e);
-                sendEvent(emitter, emitterLock, token, Map.of("error", "对话处理失败，请稍后重试"));
+                sink.send(Map.of("error", "对话处理失败，请稍后重试"));
             }
         } finally {
-            if (heartbeatTask != null) {
-                heartbeatTask.cancel(false);
-            }
-            synchronized (emitterLock) {
-                completeQuietly(emitter);
-            }
+            sink.complete();
             releaseSse.run();
-        }
-    }
-
-    private ScheduledFuture<?> startHeartbeat(Long sessionId,
-                                             SseEmitter emitter,
-                                             Object emitterLock,
-                                             StreamCancelToken token) {
-        if (sseHeartbeatExecutor == null || sseHeartbeatMs <= 0) {
-            return null;
-        }
-        return sseHeartbeatExecutor.scheduleAtFixedRate(() -> {
-            if (token.isCancelled()) {
-                return;
-            }
-            synchronized (emitterLock) {
-                if (token.isCancelled()) {
-                    return;
-                }
-                try {
-                    emitter.send(SseEmitter.event().comment("ping"));
-                } catch (Exception clientDisconnected) {
-                    log.debug("[Chat] SSE 心跳写入失败，客户端已断开，立即关闭上游流 sessionId={}", sessionId);
-                    token.cancel();
-                    completeQuietly(emitter);
-                }
-            }
-        }, sseHeartbeatMs, sseHeartbeatMs, TimeUnit.MILLISECONDS);
-    }
-
-    private void sendEvent(SseEmitter emitter, Object emitterLock, StreamCancelToken token, Object payload) {
-        if (token.isCancelled()) {
-            return;
-        }
-        synchronized (emitterLock) {
-            if (token.isCancelled()) {
-                return;
-            }
-            try {
-                emitter.send(SseEmitter.event().data(payload));
-            } catch (Exception clientDisconnected) {
-                // 客户端浏览器已主动断开 SSE 连接：立即置位并同步 close() 底层上游流句柄
-                token.cancel();
-                completeQuietly(emitter);
-            }
-        }
-    }
-
-    private void completeQuietly(SseEmitter emitter) {
-        try {
-            emitter.complete();
-        } catch (Exception ignored) {
         }
     }
 

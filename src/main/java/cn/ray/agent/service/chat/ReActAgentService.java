@@ -62,15 +62,6 @@ public class ReActAgentService {
                            String userQuestion,
                            Consumer<String> onDelta,
                            Consumer<String> onToolCall,
-                           AtomicBoolean cancelled) {
-        return chat(sessionId, currentMessageId, userQuestion, onDelta, onToolCall, new StreamCancelToken(cancelled), null);
-    }
-
-    public AgentReply chat(Long sessionId,
-                           Long currentMessageId,
-                           String userQuestion,
-                           Consumer<String> onDelta,
-                           Consumer<String> onToolCall,
                            StreamCancelToken cancelToken) {
         return chat(sessionId, currentMessageId, userQuestion, onDelta, onToolCall, cancelToken, null);
     }

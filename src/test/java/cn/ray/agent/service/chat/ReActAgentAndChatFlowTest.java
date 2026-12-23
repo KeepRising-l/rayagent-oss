@@ -19,7 +19,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -32,7 +31,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -162,7 +160,7 @@ class ReActAgentAndChatFlowTest {
 
         ReActAgentService.AgentReply reply = reActAgentService.chat(
                 session.getId(), userMsg.getId(), "测试死循环防护",
-                delta -> {}, toolEvents::add, new AtomicBoolean(false));
+                delta -> {}, toolEvents::add, new StreamCancelToken());
 
         assertEquals(6, toolEvents.size(), "最多只允许执行 6 轮工具调用");
         assertEquals("已达到步数上限，基于已有资料总结如下。", reply.content());
@@ -190,8 +188,7 @@ class ReActAgentAndChatFlowTest {
         var workerPool = Executors.newSingleThreadExecutor();
         try (var heartbeatExecutor = new ThreadPoolConfig.SseHeartbeatExecutor()) {
             ChatService isolatedChatService = new ChatService(
-                    sessionService, reActAgentService, ragChatService, workerPool, heartbeatExecutor);
-            ReflectionTestUtils.setField(isolatedChatService, "sseHeartbeatMs", 50L);
+                    sessionService, reActAgentService, ragChatService, workerPool, null);
 
             AtomicInteger heartbeatAttempts = new AtomicInteger(0);
             SseEmitter fakeDisconnectedEmitter = new SseEmitter(10_000L) {
@@ -206,7 +203,8 @@ class ReActAgentAndChatFlowTest {
             };
 
             StreamCancelToken cancelToken = new StreamCancelToken();
-            isolatedChatService.streamChat(3L, null, "agent", "测试心跳感知断连", fakeDisconnectedEmitter, cancelToken);
+            SseChatEventSink sink = new SseChatEventSink(fakeDisconnectedEmitter, cancelToken, heartbeatExecutor, 50L);
+            isolatedChatService.streamChat(3L, null, "agent", "测试心跳感知断连", sink);
 
             assertTrue(llmStarted.await(2, TimeUnit.SECONDS));
             assertTrue(cancelObservedByLlm.await(2, TimeUnit.SECONDS), "心跳写失败后必须立即把 StreamCancelToken 置为已取消并传给上游流");

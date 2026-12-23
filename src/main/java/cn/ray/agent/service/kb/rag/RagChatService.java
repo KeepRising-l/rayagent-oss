@@ -11,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -41,16 +40,6 @@ public class RagChatService {
         public RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed) {
             this(content, citations, missed, 0);
         }
-    }
-
-    public RagReply answer(Long userId,
-                           Long sessionId,
-                           Long currentMessageId,
-                           String scopeTag,
-                           String question,
-                           Consumer<String> onDelta,
-                           AtomicBoolean cancelled) {
-        return answer(userId, sessionId, currentMessageId, scopeTag, question, onDelta, new StreamCancelToken(cancelled));
     }
 
     public RagReply answer(Long userId,

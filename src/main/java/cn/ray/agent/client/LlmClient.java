@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -77,23 +76,6 @@ public class LlmClient {
     /**
      * 流式对话调用（支持同步吐字给前端 + 流式碎片拼接 tool_calls）。
      */
-    public StreamResult streamChat(String systemPrompt,
-                                   List<LlmMessage> messages,
-                                   List<AgentTool> tools,
-                                   Consumer<String> onDelta,
-                                   AtomicBoolean cancelled) {
-        return streamChat(systemPrompt, messages, tools, defaultTemperature, onDelta, new StreamCancelToken(cancelled));
-    }
-
-    public StreamResult streamChat(String systemPrompt,
-                                   List<LlmMessage> messages,
-                                   List<AgentTool> tools,
-                                   double temperature,
-                                   Consumer<String> onDelta,
-                                   AtomicBoolean cancelled) {
-        return streamChat(systemPrompt, messages, tools, temperature, onDelta, new StreamCancelToken(cancelled));
-    }
-
     public StreamResult streamChat(String systemPrompt,
                                    List<LlmMessage> messages,
                                    List<AgentTool> tools,

@@ -20,7 +20,6 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -127,7 +126,7 @@ class HybridRagFlowTest {
                 .thenReturn(new LlmClient.StreamResult("抱歉，当前知识库参考资料中未提及火箭发动机推力参数。", List.of(), "stop"));
 
         RagChatService.RagReply refusedReply = ragService.answer(
-                1L, null, null, "ALL", "火箭发动机推力是多少？", delta -> {}, new AtomicBoolean(false));
+                1L, null, null, "ALL", "火箭发动机推力是多少？", delta -> {}, new StreamCancelToken());
         assertTrue(refusedReply.missed());
         assertTrue(refusedReply.content().contains("火箭发动机推力参数"), "应真正执行大模型调用并拿到模型拒答文本，而非被零命中短路");
         assertTrue(refusedReply.citations().isEmpty(), "模型拒答时严禁向前端下发无关引用卡片");
@@ -142,7 +141,7 @@ class HybridRagFlowTest {
         RagChatService emptyRagService = new RagChatService(emptyRetriever, llmClient, null);
         List<String> deltas = new ArrayList<>();
         RagChatService.RagReply noHitReply = emptyRagService.answer(
-                1L, null, null, "ALL", "完全不存在的内容", deltas::add, new AtomicBoolean(false));
+                1L, null, null, "ALL", "完全不存在的内容", deltas::add, new StreamCancelToken());
         assertTrue(noHitReply.missed());
         assertEquals(1, deltas.size());
         verify(llmClient, times(1)).streamChat(anyString(), anyList(), anyList(), anyDouble(), any(), any(StreamCancelToken.class));

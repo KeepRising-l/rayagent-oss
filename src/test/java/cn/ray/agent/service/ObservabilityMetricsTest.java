@@ -4,6 +4,7 @@ import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.entity.ChatMessageEntity;
 import cn.ray.agent.entity.ChatSession;
 import cn.ray.agent.model.RagChunk;
+import cn.ray.agent.service.chat.ChatEventSink;
 import cn.ray.agent.service.chat.ChatService;
 import cn.ray.agent.service.chat.ReActAgentService;
 import cn.ray.agent.service.kb.rag.HybridRetriever;
@@ -14,7 +15,6 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -93,13 +93,18 @@ class ObservabilityMetricsTest {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             ChatService chatService = new ChatService(
-                    sessionService, reActAgentService, ragChatService, pool, null, registry);
+                    sessionService, reActAgentService, ragChatService, pool, registry);
             Gauge activeGauge = registry.find("chat.sse.active").gauge();
             assertNotNull(activeGauge);
             assertEquals(0.0, activeGauge.value());
 
-            SseEmitter emitter = new SseEmitter(10_000L);
-            chatService.streamChat(1L, null, "agent", "hi", emitter, new StreamCancelToken());
+            StreamCancelToken token = new StreamCancelToken();
+            ChatEventSink noopSink = new ChatEventSink() {
+                @Override public StreamCancelToken cancelToken() { return token; }
+                @Override public void send(Object payload) {}
+                @Override public void complete() {}
+            };
+            chatService.streamChat(1L, null, "agent", "hi", noopSink);
 
             assertTrue(entered.await(5, TimeUnit.SECONDS), "异步对话任务应已开始执行");
             assertEquals(1.0, activeGauge.value(), "流式对话进行中 chat.sse.active 应为 1");

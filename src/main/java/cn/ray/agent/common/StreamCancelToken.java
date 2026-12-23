@@ -13,23 +13,14 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class StreamCancelToken {
 
-    private final AtomicBoolean cancelled;
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicReference<AutoCloseable> activeStreamRef = new AtomicReference<>();
 
     public StreamCancelToken() {
-        this(new AtomicBoolean(false));
-    }
-
-    public StreamCancelToken(AtomicBoolean cancelled) {
-        this.cancelled = cancelled == null ? new AtomicBoolean(false) : cancelled;
     }
 
     public boolean isCancelled() {
         return cancelled.get();
-    }
-
-    public AtomicBoolean flag() {
-        return cancelled;
     }
 
     /**

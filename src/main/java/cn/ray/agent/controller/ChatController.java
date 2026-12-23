@@ -1,13 +1,14 @@
 package cn.ray.agent.controller;
 
 import cn.ray.agent.common.AuthInterceptor;
-import cn.ray.agent.common.StreamCancelToken;
+import cn.ray.agent.config.ThreadPoolConfig;
 import cn.ray.agent.service.chat.ChatService;
+import cn.ray.agent.service.chat.SseChatEventSink;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,39 +26,24 @@ import java.util.Map;
 public class ChatController {
 
     private final ChatService chatService;
+    private final ThreadPoolConfig.SseHeartbeatExecutor sseHeartbeatExecutor;
+
+    @Value("${chat.sse-heartbeat-ms:15000}")
+    private long sseHeartbeatMs = 15000L;
 
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@RequestBody ChatRequest request, HttpServletRequest http) {
-        // 为什么要关掉 X-Accel-Buffering？
-        // 如果上线后前面挂了 Nginx，Nginx 默认会把后端吐出的小数据包攒够一整块缓冲区再发给浏览器，
-        // 导致前端打字机效果失效（卡十几秒后突然整段蹦出来）。加上该响应头即可强制逐块实时透传。
-        SseEmitter emitter = new SseEmitter(120_000L) {
-            @Override
-            protected void extendResponse(ServerHttpResponse outputMessage) {
-                super.extendResponse(outputMessage);
-                outputMessage.getHeaders().set("X-Accel-Buffering", "no");
-                outputMessage.getHeaders().setCacheControl("no-cache, no-transform");
-            }
-        };
-
-        // StreamCancelToken 串联 SSE 连接状态与底层 HttpClient 流句柄，断连/超时触发时毫秒级主动 close() 上游流
-        StreamCancelToken cancelToken = new StreamCancelToken();
-        emitter.onCompletion(cancelToken::cancel);
-        emitter.onTimeout(cancelToken::cancel);
-        emitter.onError(err -> cancelToken.cancel());
+        SseChatEventSink sink = SseChatEventSink.create(120_000L, sseHeartbeatExecutor, sseHeartbeatMs);
 
         if (request == null || request.getMessage() == null || request.getMessage().isBlank()) {
-            try {
-                emitter.send(SseEmitter.event().data(Map.of("error", "提问内容不能为空")));
-            } catch (Exception ignored) {
-            }
-            emitter.complete();
-            return emitter;
+            sink.send(Map.of("error", "提问内容不能为空"));
+            sink.complete();
+            return sink.emitter();
         }
 
         long userId = AuthInterceptor.currentUserId(http);
-        chatService.streamChat(userId, request.getSessionId(), request.getMode(), request.getMessage(), emitter, cancelToken);
-        return emitter;
+        chatService.streamChat(userId, request.getSessionId(), request.getMode(), request.getMessage(), sink);
+        return sink.emitter();
     }
 
     @Data
