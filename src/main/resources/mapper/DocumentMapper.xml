@@ -12,16 +12,16 @@
 
     <select id="findById" resultType="cn.ray.agent.entity.DocumentEntity">
         SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
-               error_message, full_text, char_count, doc_weight, doc_type, ingest_version, is_deleted,
-               created_at, updated_at
+               error_message, full_text, char_count, doc_weight, doc_type, chunk_count, total_tokens,
+               ingest_version, is_deleted, created_at, updated_at
         FROM document
         WHERE id = #{id} AND is_deleted = FALSE
     </select>
 
     <select id="findByIdIncludingDeleted" resultType="cn.ray.agent.entity.DocumentEntity">
         SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
-               error_message, full_text, char_count, doc_weight, doc_type, ingest_version, is_deleted,
-               created_at, updated_at
+               error_message, full_text, char_count, doc_weight, doc_type, chunk_count, total_tokens,
+               ingest_version, is_deleted, created_at, updated_at
         FROM document
         WHERE id = #{id}
     </select>
@@ -51,7 +51,8 @@
 
     <select id="findPageByUserId" resultType="cn.ray.agent.entity.DocumentEntity">
         SELECT id, user_id, title, file_name, tag, status, processing_started_at, processing_finished_at,
-               error_message, char_count, doc_weight, doc_type, ingest_version, created_at, updated_at
+               error_message, char_count, doc_weight, doc_type, chunk_count, total_tokens,
+               ingest_version, created_at, updated_at
         FROM document
         WHERE user_id = #{userId}
           AND is_deleted = FALSE

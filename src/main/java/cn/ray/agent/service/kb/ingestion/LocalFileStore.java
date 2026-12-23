@@ -44,6 +44,16 @@ public class LocalFileStore {
         }
     }
 
+    public void deleteQuietly(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(resolveSafePath(storageKey));
+        } catch (Exception ignored) {
+        }
+    }
+
     private Path resolveSafePath(String storageKey) {
         if (storageKey == null || storageKey.contains("..") || storageKey.contains("/") || storageKey.contains("\\")) {
             throw new IllegalArgumentException("非法的存储键: " + storageKey);

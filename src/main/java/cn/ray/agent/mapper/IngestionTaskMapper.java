@@ -17,6 +17,9 @@ public interface IngestionTaskMapper {
     IngestionTaskEntity findLatestByDocumentId(@Param("documentId") Long documentId,
                                                @Param("userId") Long userId);
 
+    List<IngestionTaskEntity> findLatestByDocumentIds(@Param("userId") Long userId,
+                                                      @Param("documentIds") List<Long> documentIds);
+
     int cancelActiveForDocument(@Param("documentId") Long documentId);
 
     List<IngestionTaskEntity> findPublishableTasks(@Param("now") LocalDateTime now,

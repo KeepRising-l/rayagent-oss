@@ -59,12 +59,14 @@ class HybridRagFlowTest {
         String doc1 = "# TCP 连接管理\n客户端与服务端建立可靠连接需要经过三次握手确认序列号。";
         String doc2 = "# 杂项记录\n今天开了三次会，每次都握手致意，排在第三位。";
 
-        var r1 = ingestionService.submitUpload("tcp.md", "TCP协议笔记",
-                new ByteArrayInputStream(doc1.getBytes(StandardCharsets.UTF_8)), userId, "网络", null);
+        var r1 = ingestionService.submitUpload(IngestionService.UploadRequest.of(
+                "tcp.md", "TCP协议笔记",
+                new ByteArrayInputStream(doc1.getBytes(StandardCharsets.UTF_8)), userId, "网络", false));
         ingestionService.processTask(new IngestionTaskEntity.TaskMessage(r1.taskId(), r1.documentVersion()));
 
-        var r2 = ingestionService.submitUpload("misc.md", "日常杂记",
-                new ByteArrayInputStream(doc2.getBytes(StandardCharsets.UTF_8)), userId, "杂谈", null);
+        var r2 = ingestionService.submitUpload(IngestionService.UploadRequest.of(
+                "misc.md", "日常杂记",
+                new ByteArrayInputStream(doc2.getBytes(StandardCharsets.UTF_8)), userId, "杂谈", false));
         ingestionService.processTask(new IngestionTaskEntity.TaskMessage(r2.taskId(), r2.documentVersion()));
 
         // 1. 验证 MyBatis BM25 两阶段延迟物化与标签作用域隔离

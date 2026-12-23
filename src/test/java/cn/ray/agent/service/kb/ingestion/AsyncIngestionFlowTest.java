@@ -1,5 +1,7 @@
 package cn.ray.agent.service.kb.ingestion;
 
+import cn.ray.agent.common.BizException;
+import cn.ray.agent.common.PageResult;
 import cn.ray.agent.entity.DocumentEntity;
 import cn.ray.agent.entity.IngestionTaskEntity;
 import cn.ray.agent.mapper.DocumentChunkMapper;
@@ -80,9 +82,10 @@ class AsyncIngestionFlowTest {
 
         // 1. 提交上传：写入本地文件 + 短事务写 document 和 Outbox 表，并自动触发投递标为 PUBLISHED
         IngestionService.SubmitResult accepted = ingestionService.submitUpload(
-                "mq-notes.md", "mq-notes",
-                new ByteArrayInputStream(mdContent.getBytes(StandardCharsets.UTF_8)),
-                10L, "中间件", null);
+                IngestionService.UploadRequest.of(
+                        "mq-notes.md", "mq-notes",
+                        new ByteArrayInputStream(mdContent.getBytes(StandardCharsets.UTF_8)),
+                        10L, "中间件", false));
 
         IngestionTaskEntity publishedTask = taskMapper.findById(accepted.taskId());
         assertEquals("PUBLISHED", publishedTask.getStatus());
@@ -103,17 +106,88 @@ class AsyncIngestionFlowTest {
         ingestionService.processTask(msg);
         assertEquals(2L, chunkMapper.countByDocumentId(accepted.documentId()));
 
-        // 4. 模拟同名覆盖上传：ingest_version 自增为 2，旧任务作废，完成前旧分块仍保持 READY 可读
+        // 4. 模拟同名覆盖上传：未传 overwrite=true 必须报 409 冲突；传 overwrite=true 则 ingest_version 自增为 2
         String updatedMd = "# 新版笔记\n只保留全新的一段核心总结内容。";
+        BizException conflict = assertThrows(BizException.class, () -> ingestionService.submitUpload(
+                IngestionService.UploadRequest.of(
+                        "mq-notes.md", "mq-notes",
+                        new ByteArrayInputStream(updatedMd.getBytes(StandardCharsets.UTF_8)),
+                        10L, "中间件", false)));
+        assertEquals(409, conflict.getCode());
+
         IngestionService.SubmitResult overwriteAccepted = ingestionService.submitUpload(
-                "mq-notes.md", "mq-notes",
-                new ByteArrayInputStream(updatedMd.getBytes(StandardCharsets.UTF_8)),
-                10L, "中间件", accepted.documentId());
+                IngestionService.UploadRequest.of(
+                        "mq-notes.md", "mq-notes",
+                        new ByteArrayInputStream(updatedMd.getBytes(StandardCharsets.UTF_8)),
+                        10L, "中间件", true));
         assertEquals(2L, overwriteAccepted.documentVersion());
         assertEquals("READY", documentMapper.findById(accepted.documentId()).getStatus());
 
         ingestionService.processTask(new IngestionTaskEntity.TaskMessage(overwriteAccepted.taskId(), 2L));
         assertEquals(1L, chunkMapper.countByDocumentId(accepted.documentId()), "覆盖提交后旧分块已被原子替换为 1 个新分块");
+    }
+
+    @Test
+    void uploadAdmissionEnforcesFormatSizeQuotaAndBatchedDocumentListing() {
+        doAnswer(invocation -> {
+            CorrelationData cd = invocation.getArgument(3);
+            if (cd != null) {
+                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+            }
+            return null;
+        }).when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+
+        Long userId = 77L;
+
+        // 1. 拒绝不支持的扩展名与超限文件大小
+        BizException badExt = assertThrows(BizException.class, () -> ingestionService.submitUpload(
+                IngestionService.UploadRequest.fromHttp("malware.exe", 128L,
+                        new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), userId, null, false)));
+        assertEquals(400, badExt.getCode());
+
+        BizException tooLarge = assertThrows(BizException.class, () -> ingestionService.submitUpload(
+                IngestionService.UploadRequest.fromHttp("big.md", 25_000_000L,
+                        new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), userId, null, false)));
+        assertEquals(400, tooLarge.getCode());
+
+        // 2. 正常上传 2 篇文档并入库，验证分页列表批量回填 chunkCount + 最新 taskId/taskStatus 及标签列表
+        var d1 = ingestionService.submitUpload(IngestionService.UploadRequest.fromHttp(
+                "redis-guide.md", 64L,
+                new ByteArrayInputStream("# Redis\n跳表与压缩列表结构说明。".getBytes(StandardCharsets.UTF_8)),
+                userId, "缓存", false));
+        ingestionService.processTask(new IngestionTaskEntity.TaskMessage(d1.taskId(), d1.documentVersion()));
+
+        var d2 = ingestionService.submitUpload(IngestionService.UploadRequest.fromHttp(
+                "mysql-lock.md", 64L,
+                new ByteArrayInputStream("# MySQL\n临键锁防止幻读原理。".getBytes(StandardCharsets.UTF_8)),
+                userId, "数据库", false));
+        ingestionService.processTask(new IngestionTaskEntity.TaskMessage(d2.taskId(), d2.documentVersion()));
+
+        PageResult<IngestionService.DocumentSummary> page = ingestionService.listDocuments(userId, 1, 10, null);
+        assertEquals(2L, page.getTotal());
+        assertEquals(2, page.getRecords().size());
+        IngestionService.DocumentSummary mysqlDoc = page.getRecords().stream()
+                .filter(r -> "mysql-lock".equals(r.title())).findFirst().orElseThrow();
+        assertEquals(1, mysqlDoc.chunkCount(), "应直接读取预存 chunk_count");
+        assertEquals(d2.taskId(), mysqlDoc.taskId(), "应批量回填最新 taskId");
+        assertEquals("SUCCEEDED", mysqlDoc.taskStatus());
+
+        PageResult<IngestionService.DocumentSummary> filtered = ingestionService.listDocuments(userId, 1, 10, "redis");
+        assertEquals(1L, filtered.getTotal());
+        assertEquals("redis-guide", filtered.getRecords().get(0).title());
+        assertEquals(List.of("数据库", "缓存"), ingestionService.listTags(userId));
+
+        // 3. 验证每人最大文档配额限制（默认 20 篇：已有 2 篇，再插 18 篇后第 21 篇必须报 400）
+        for (int i = 0; i < 18; i++) {
+            documentMapper.insertDocument(DocumentEntity.builder()
+                    .userId(userId).title("quota-doc-" + i).fileName("q" + i + ".md").tag("配额")
+                    .status("READY").ingestVersion(1L).build());
+        }
+        BizException quotaExceeded = assertThrows(BizException.class, () -> ingestionService.submitUpload(
+                IngestionService.UploadRequest.fromHttp("overflow.md", 32L,
+                        new ByteArrayInputStream("# Overflow\n超出配额。".getBytes(StandardCharsets.UTF_8)),
+                        userId, "配额", false)));
+        assertEquals(400, quotaExceeded.getCode());
     }
 
     @Test

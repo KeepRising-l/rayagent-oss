@@ -46,6 +46,22 @@
         LIMIT 1
     </select>
 
+    <select id="findLatestByDocumentIds" resultType="cn.ray.agent.entity.IngestionTaskEntity">
+        SELECT <include refid="TaskColumns"/>
+        FROM document_ingestion_task t
+        WHERE t.user_id = #{userId}
+          AND t.document_id IN
+          <foreach collection="documentIds" item="docId" open="(" separator="," close=")">
+              #{docId}
+          </foreach>
+          AND t.document_version = (
+              SELECT MAX(t2.document_version)
+              FROM document_ingestion_task t2
+              WHERE t2.document_id = t.document_id
+                AND t2.user_id = t.user_id
+          )
+    </select>
+
     <update id="cancelActiveForDocument">
         UPDATE document_ingestion_task
         SET status = 'CANCELLED', lease_token = NULL, lease_until = NULL, updated_at = CURRENT_TIMESTAMP

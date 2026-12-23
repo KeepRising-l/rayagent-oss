@@ -2,6 +2,7 @@ package cn.ray.agent.service.kb.ingestion;
 
 import cn.ray.agent.client.EmbeddingClient;
 import cn.ray.agent.common.BizException;
+import cn.ray.agent.common.PageResult;
 import cn.ray.agent.config.RabbitMqConfig;
 import cn.ray.agent.entity.Bm25TermEntity;
 import cn.ray.agent.entity.DocumentChunkEntity;
@@ -27,9 +28,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -56,6 +60,7 @@ import java.util.concurrent.TimeUnit;
 public class IngestionService {
 
     private static final int BATCH_INSERT_LIMIT = 500;
+    private static final Set<String> SUPPORTED_EXT = Set.of("pdf", "docx", "txt", "md", "markdown");
 
     private final DocumentMapper documentMapper;
     private final IngestionTaskMapper taskMapper;
@@ -68,14 +73,20 @@ public class IngestionService {
     private final ObjectProvider<RabbitTemplate> rabbitTemplateProvider;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Value("${kb.max-file-size:20971520}")
+    private long maxFileSize = 20_971_520L;
+
+    @Value("${kb.max-documents-per-user:20}")
+    private int maxDocumentsPerUser = 20;
+
     @Value("${kb.ingestion.max-attempts:3}")
-    private int maxAttempts;
+    private int maxAttempts = 3;
 
     @Value("${kb.ingestion.lease-seconds:900}")
-    private int leaseSeconds;
+    private int leaseSeconds = 900;
 
     @Value("${kb.ingestion.retry-delay-seconds:30}")
-    private int retryDelaySeconds;
+    private int retryDelaySeconds = 30;
 
     public IngestionService(DocumentMapper documentMapper,
                             IngestionTaskMapper taskMapper,
@@ -97,58 +108,119 @@ public class IngestionService {
         this.rabbitTemplateProvider = rabbitTemplateProvider;
     }
 
+    public record UploadRequest(
+            String fileName,
+            String title,
+            long fileSize,
+            InputStream input,
+            Long userId,
+            String tag,
+            boolean overwrite
+    ) {
+        public static UploadRequest fromHttp(String fileName, long fileSize, InputStream input,
+                                             Long userId, String tag, boolean overwrite) {
+            return new UploadRequest(fileName, null, fileSize, input, userId, tag, overwrite);
+        }
+
+        public static UploadRequest of(String fileName, String title, InputStream input,
+                                       Long userId, String tag, boolean overwrite) {
+            return new UploadRequest(fileName, title, -1L, input, userId, tag, overwrite);
+        }
+    }
+
     public record SubmitResult(Long documentId, String taskId, long documentVersion) {}
 
-    /**
-     * 第 1 阶段（HTTP 上传受理）：先存本地源文件 -> 短事务写 Document 与 Outbox 任务表。
-     */
-    public SubmitResult submitUpload(String fileName, String title, InputStream input,
-                                     Long userId, String tag, Long overwriteDocumentId) {
-        String storageKey = fileStore.save(input);
-        SubmitResult accepted = transactionTemplate.execute(status -> {
-            long version;
-            Long docId;
-            if (overwriteDocumentId == null) {
-                DocumentEntity doc = DocumentEntity.builder()
-                        .userId(userId)
-                        .title(title)
-                        .fileName(fileName)
-                        .tag(tag)
-                        .status("PENDING")
-                        .ingestVersion(1L)
-                        .build();
-                documentMapper.insertDocument(doc);
-                docId = doc.getId();
-                version = 1L;
-            } else {
-                DocumentEntity existing = documentMapper.findById(overwriteDocumentId);
-                if (existing == null || !existing.getUserId().equals(userId)) {
-                    throw new BizException(404, "待覆盖的文档不存在或无权操作");
-                }
-                taskMapper.cancelActiveForDocument(existing.getId());
-                // 如果旧文档已有分块，覆盖处理期间保持 READY 让用户仍能搜到旧版，无缝切换
-                String interimStatus = chunkMapper.countByDocumentId(existing.getId()) > 0 ? "READY" : "PENDING";
-                documentMapper.prepareForIngest(existing.getId(), fileName, tag, interimStatus);
-                DocumentEntity refreshed = documentMapper.findById(existing.getId());
-                docId = refreshed.getId();
-                version = refreshed.getIngestVersion();
-            }
+    public record DocumentSummary(
+            Long id,
+            String title,
+            String fileName,
+            String tag,
+            String status,
+            Integer charCount,
+            int chunkCount,
+            String errorMessage,
+            String taskId,
+            String taskStatus,
+            LocalDateTime createdAt
+    ) {}
 
-            String taskId = UUID.randomUUID().toString();
-            IngestionTaskEntity task = IngestionTaskEntity.builder()
-                    .id(taskId)
-                    .documentId(docId)
-                    .userId(userId)
-                    .documentVersion(version)
-                    .storageKey(storageKey)
-                    .fileName(fileName)
-                    .tag(tag)
-                    // 减 1 秒兜底避免跨节点微弱时钟偏差或 H2 TIMESTAMP(6) 四舍五入导致新任务刚入库就被 claimTask 跳过
-                    .nextAttemptAt(LocalDateTime.now().minusSeconds(1))
-                    .build();
-            taskMapper.insertTask(task);
-            return new SubmitResult(docId, taskId, version);
-        });
+    /**
+     * 第 1 阶段（上传受理）：校验格式与大小 -> 落盘源文件 -> 短事务内原子核验重名/配额并写 Document 与 Outbox 任务表。
+     */
+    public SubmitResult submitUpload(UploadRequest request) {
+        if (request == null || request.input() == null || request.fileSize() == 0L) {
+            throw new BizException(400, "上传文件不能为空");
+        }
+        if (request.fileSize() > maxFileSize) {
+            throw new BizException(400, "文件大小超出上限（最大 20MB）");
+        }
+        String fileName = request.fileName();
+        String ext = extractExt(fileName);
+        if (!SUPPORTED_EXT.contains(ext)) {
+            throw new BizException(400, "不支持的文件格式，仅支持 pdf / docx / txt / md");
+        }
+
+        String title = (request.title() == null || request.title().isBlank())
+                ? stripExt(fileName) : request.title().trim();
+        String cleanTag = (request.tag() == null || request.tag().isBlank())
+                ? title : request.tag().trim();
+        Long userId = request.userId();
+
+        String storageKey = fileStore.save(request.input());
+        SubmitResult accepted;
+        try {
+            accepted = transactionTemplate.execute(status -> {
+                DocumentEntity existing = documentMapper.findByUserIdAndTitle(userId, title);
+                long version;
+                Long docId;
+                if (existing == null) {
+                    if (documentMapper.countActiveByUserId(userId) >= maxDocumentsPerUser) {
+                        throw new BizException(400, "知识库文档数量已达上限");
+                    }
+                    DocumentEntity doc = DocumentEntity.builder()
+                            .userId(userId)
+                            .title(title)
+                            .fileName(fileName)
+                            .tag(cleanTag)
+                            .status("PENDING")
+                            .ingestVersion(1L)
+                            .build();
+                    documentMapper.insertDocument(doc);
+                    docId = doc.getId();
+                    version = 1L;
+                } else {
+                    if (!request.overwrite()) {
+                        throw new BizException(409, "已存在同名文档，如需覆盖请传 overwrite=true");
+                    }
+                    taskMapper.cancelActiveForDocument(existing.getId());
+                    // 如果旧文档已有分块，覆盖处理期间保持 READY 让用户仍能搜到旧版，无缝切换
+                    String interimStatus = chunkMapper.countByDocumentId(existing.getId()) > 0 ? "READY" : "PENDING";
+                    documentMapper.prepareForIngest(existing.getId(), fileName, cleanTag, interimStatus);
+                    DocumentEntity refreshed = documentMapper.findById(existing.getId());
+                    docId = refreshed.getId();
+                    version = refreshed.getIngestVersion();
+                }
+
+                String taskId = UUID.randomUUID().toString();
+                IngestionTaskEntity task = IngestionTaskEntity.builder()
+                        .id(taskId)
+                        .documentId(docId)
+                        .userId(userId)
+                        .documentVersion(version)
+                        .storageKey(storageKey)
+                        .fileName(fileName)
+                        .tag(cleanTag)
+                        // 减 1 秒兜底避免跨节点微弱时钟偏差或 H2 TIMESTAMP(6) 四舍五入导致新任务刚入库就被 claimTask 跳过
+                        .nextAttemptAt(LocalDateTime.now().minusSeconds(1))
+                        .build();
+                taskMapper.insertTask(task);
+                return new SubmitResult(docId, taskId, version);
+            });
+        } catch (RuntimeException e) {
+            // 事务因 409 同名冲突或 400 配额上限回滚时，立即清理刚落盘的孤儿源文件
+            fileStore.deleteQuietly(storageKey);
+            throw e;
+        }
 
         // 事务提交后尝试立即触发一次投递以降低首秒延迟；就算此次投递失败，后台 @Scheduled 也会兜底重发
         try {
@@ -156,6 +228,51 @@ public class IngestionService {
         } catch (Exception ignored) {
         }
         return accepted;
+    }
+
+    /**
+     * 分页查询用户文档列表：直接复用 document.chunk_count 并用 IN 批量回填最新入库任务，彻底消除 2×N+1 循环查库。
+     */
+    public PageResult<DocumentSummary> listDocuments(Long userId, int page, int size, String keyword) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        long total = documentMapper.countPageByUserId(userId, keyword);
+        int totalPages = (int) Math.ceil((double) total / safeSize);
+        List<DocumentEntity> docs = documentMapper.findPageByUserId(
+                userId, keyword, (safePage - 1) * safeSize, safeSize);
+        if (docs.isEmpty()) {
+            return new PageResult<>(safePage, safeSize, total, totalPages, List.of());
+        }
+
+        List<Long> docIds = docs.stream().map(DocumentEntity::getId).toList();
+        List<IngestionTaskEntity> latestTasks = taskMapper.findLatestByDocumentIds(userId, docIds);
+        Map<Long, IngestionTaskEntity> taskByDocId = new HashMap<>(latestTasks.size());
+        for (IngestionTaskEntity t : latestTasks) {
+            taskByDocId.putIfAbsent(t.getDocumentId(), t);
+        }
+
+        List<DocumentSummary> records = docs.stream().map(doc -> {
+            IngestionTaskEntity latestTask = taskByDocId.get(doc.getId());
+            return new DocumentSummary(
+                    doc.getId(),
+                    doc.getTitle(),
+                    doc.getFileName(),
+                    doc.getTag(),
+                    doc.getStatus(),
+                    doc.getCharCount(),
+                    doc.getChunkCount() == null ? 0 : doc.getChunkCount(),
+                    doc.getErrorMessage(),
+                    latestTask == null ? null : latestTask.getId(),
+                    latestTask == null ? null : latestTask.getStatus(),
+                    doc.getCreatedAt()
+            );
+        }).toList();
+
+        return new PageResult<>(safePage, safeSize, total, totalPages, records);
+    }
+
+    public List<String> listTags(Long userId) {
+        return documentMapper.listDistinctTagsByUserId(userId);
     }
 
     /**
@@ -402,5 +519,20 @@ public class IngestionService {
             return "文档处理异常";
         }
         return msg.length() <= 450 ? msg : msg.substring(0, 450);
+    }
+
+    private static String extractExt(String fileName) {
+        if (fileName == null || !fileName.contains(".")) {
+            return "";
+        }
+        return fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static String stripExt(String fileName) {
+        if (fileName == null) {
+            return "未命名文档";
+        }
+        int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 }

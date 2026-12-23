@@ -219,14 +219,16 @@ class ReActAgentAndChatFlowTest {
 
     @Test
     void kbSearchToolEnforcesTenantIsolationAndReturnsChunkCitationsInAgentMode() {
-        var u1 = ingestionService.submitUpload("gray-release.md", "灰度发布规范",
+        var u1 = ingestionService.submitUpload(IngestionService.UploadRequest.of(
+                "gray-release.md", "灰度发布规范",
                 new ByteArrayInputStream("# 灰度发布\n采用网关权重切分与染色 Header 控制灰度发布流量。".getBytes(StandardCharsets.UTF_8)),
-                2001L, "运维", null);
+                2001L, "运维", false));
         ingestionService.processTask(new IngestionTaskEntity.TaskMessage(u1.taskId(), u1.documentVersion()));
 
-        var u2 = ingestionService.submitUpload("finance-secret.md", "机密财务数据",
+        var u2 = ingestionService.submitUpload(IngestionService.UploadRequest.of(
+                "finance-secret.md", "机密财务数据",
                 new ByteArrayInputStream("# 财务机密\nQ4机密财务利润与薪资预算清单。".getBytes(StandardCharsets.UTF_8)),
-                2002L, "财务", null);
+                2002L, "财务", false));
         ingestionService.processTask(new IngestionTaskEntity.TaskMessage(u2.taskId(), u2.documentVersion()));
 
         // 1. 无鉴权上下文时直接拒绝检索
