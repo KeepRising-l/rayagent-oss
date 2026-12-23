@@ -45,7 +45,8 @@ class ObservabilityMetricsTest {
                 registry
         );
 
-        List<RagChunk> results = retriever.retrieve("测试查询", 1L, List.of(), 10, 0.45, 5);
+        List<RagChunk> results = retriever.search(
+                HybridRetriever.RetrievalRequest.forEvaluation("测试查询", 10, 5, false)).chunks();
         assertEquals(1, results.size());
 
         Counter denseDegraded = registry.find("rag.recall.degraded").tag("path", "dense").counter();

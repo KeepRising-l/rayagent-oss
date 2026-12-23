@@ -1,17 +1,13 @@
 package cn.ray.agent.service.chat.tool;
 
-import cn.ray.agent.model.LlmMessage;
 import cn.ray.agent.model.RagChunk;
-import cn.ray.agent.service.kb.rag.ChunkReranker;
 import cn.ray.agent.service.kb.rag.HybridRetriever;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,17 +23,7 @@ import java.util.Map;
 public class KbSearchTool implements AgentTool {
 
     private final HybridRetriever hybridRetriever;
-    private final ChunkReranker chunkReranker;
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Value("${rag.candidate-k:12}")
-    private int candidateK = 12;
-
-    @Value("${rag.top-k:5}")
-    private int defaultTopK = 5;
-
-    @Value("${rag.min-score:0.45}")
-    private double minScore = 0.45;
 
     @Override
     public String name() {
@@ -79,36 +65,24 @@ public class KbSearchTool implements AgentTool {
             if (query.isEmpty()) {
                 return ToolResult.textOnly("{\"available\":false,\"error\":\"检索查询词不能为空\"}");
             }
-            int limit = Math.max(1, defaultTopK);
+            Integer requestedTopK = null;
             if (args.get("topK") instanceof Number n && n.intValue() > 0) {
-                limit = Math.min(8, n.intValue());
+                requestedTopK = Math.min(8, n.intValue());
             }
+            String requestedTag = args.get("tag") == null ? null : String.valueOf(args.get("tag"));
 
-            // 会话本身若已限定 scopeTag，绝不允许模型借由入参放宽范围；仅当会话为 ALL 时才支持按入参 tag 细化
-            Collection<String> scopeTags = resolveScopeTags(context.scopeTag(), args.get("tag"));
+            // 会话作用域约束、默认参数与精排引用组装全部交由 HybridRetriever 统一兜底
+            HybridRetriever.RetrievalResult retrieved = hybridRetriever.search(
+                    HybridRetriever.RetrievalRequest.of(query, context.userId(), context.scopeTag(), requestedTag, requestedTopK));
 
-            List<RagChunk> candidates = hybridRetriever.retrieve(
-                    query, context.userId(), scopeTags, Math.max(limit, candidateK), minScore, Math.max(limit, candidateK));
-            List<RagChunk> topChunks = chunkReranker.rerank(candidates, query, limit);
-
+            List<RagChunk> topChunks = retrieved.chunks();
             List<Map<String, Object>> modelItems = new ArrayList<>(topChunks.size());
-            List<LlmMessage.CitationItem> citations = new ArrayList<>(topChunks.size());
-            for (int i = 0; i < topChunks.size(); i++) {
-                RagChunk chunk = topChunks.get(i);
+            for (RagChunk chunk : topChunks) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("documentTitle", chunk.getDocumentTitle());
                 item.put("chunkIndex", chunk.getChunkIndex());
                 item.put("content", chunk.getContent());
                 modelItems.add(item);
-
-                citations.add(LlmMessage.CitationItem.builder()
-                        .index(i + 1)
-                        .documentId(chunk.getDocumentId())
-                        .chunkId(chunk.getChunkId())
-                        .title(chunk.getDocumentTitle())
-                        .content(chunk.getContent())
-                        .similarity(chunk.getSimilarity() > 0 ? chunk.getSimilarity() : chunk.getRerankScore())
-                        .build());
             }
 
             String json = objectMapper.writeValueAsString(Map.of(
@@ -117,23 +91,10 @@ public class KbSearchTool implements AgentTool {
                     "hits", modelItems.size(),
                     "results", modelItems
             ));
-            return new ToolResult(json, citations);
+            return new ToolResult(json, retrieved.citations());
         } catch (Exception e) {
             log.warn("[KbSearchTool] 个人知识库检索失败 userId={}: {}", context.userId(), e.getMessage());
             return ToolResult.textOnly("{\"available\":false,\"error\":\"个人知识库检索异常\"}");
         }
-    }
-
-    private static Collection<String> resolveScopeTags(String sessionScope, Object requestedTag) {
-        if (sessionScope != null && !sessionScope.isBlank() && !"ALL".equalsIgnoreCase(sessionScope)) {
-            return List.of(sessionScope.trim());
-        }
-        if (requestedTag != null) {
-            String tag = String.valueOf(requestedTag).trim();
-            if (!tag.isEmpty() && !"ALL".equalsIgnoreCase(tag)) {
-                return List.of(tag);
-            }
-        }
-        return List.of();
     }
 }

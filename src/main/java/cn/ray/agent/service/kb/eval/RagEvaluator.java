@@ -4,7 +4,6 @@ import cn.ray.agent.mapper.Bm25IndexMapper;
 import cn.ray.agent.model.RagChunk;
 import cn.ray.agent.service.kb.rag.Bm25Searcher;
 import cn.ray.agent.service.kb.rag.Bm25Tokenizer;
-import cn.ray.agent.service.kb.rag.ChunkReranker;
 import cn.ray.agent.service.kb.rag.HybridRetriever;
 
 import java.util.ArrayList;
@@ -177,7 +176,6 @@ public class RagEvaluator {
         };
 
         HybridRetriever hybridRetriever = new HybridRetriever(denseFn, bm25Fn, Runnable::run);
-        ChunkReranker reranker = new ChunkReranker(null);
 
         return List.of(
                 evaluateSinglePipeline("1. Dense-Only (纯向量)", cases,
@@ -185,9 +183,9 @@ public class RagEvaluator {
                 evaluateSinglePipeline("2. BM25-Only (纯关键词)", cases,
                         q -> bm25Fn.recall(q, topK, 0.0, 1L, List.of())),
                 evaluateSinglePipeline("3. Hybrid-RRF (双路融合)", cases,
-                        q -> hybridRetriever.retrieve(q, 1L, List.of(), candidateK, 0.0, topK)),
+                        q -> hybridRetriever.search(HybridRetriever.RetrievalRequest.forEvaluation(q, candidateK, topK, false)).chunks()),
                 evaluateSinglePipeline("4. Hybrid-RRF + Rerank (最终完整管线)", cases,
-                        q -> reranker.rerank(hybridRetriever.retrieve(q, 1L, List.of(), candidateK, 0.0, candidateK), q, topK))
+                        q -> hybridRetriever.search(HybridRetriever.RetrievalRequest.forEvaluation(q, candidateK, topK, true)).chunks())
         );
     }
 

@@ -8,11 +8,8 @@ import cn.ray.agent.model.RagChunk;
 import cn.ray.agent.service.session.SessionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -37,18 +34,8 @@ public class RagChatService {
     private static final String NO_HIT_MESSAGE = "抱歉，在当前知识库中没有检索到与该问题相关的内容。请尝试换个更具体的关键词，或先上传相关文档。";
 
     private final HybridRetriever hybridRetriever;
-    private final ChunkReranker chunkReranker;
     private final LlmClient llmClient;
     private final SessionService sessionService;
-
-    @Value("${rag.candidate-k:12}")
-    private int candidateK;
-
-    @Value("${rag.top-k:5}")
-    private int topK;
-
-    @Value("${rag.min-score:0.45}")
-    private double minScore;
 
     public record RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed, int totalTokens) {
         public RagReply(String content, List<LlmMessage.CitationItem> citations, boolean missed) {
@@ -77,24 +64,22 @@ public class RagChatService {
         // 1. 多轮省略追问指代消解（如上一轮问“RabbitMQ 死信队列”，这一轮只问“它怎么配？” -> 改写为“RabbitMQ 死信队列怎么配置”）
         String retrievalQuery = rewriteIfFollowup(sessionId, currentMessageId, question);
 
-        // 2. 双路并行召回（取前 candidateK=12） + 多特征精排（取前 topK=5）
-        Collection<String> scopeTags = (scopeTag == null || scopeTag.isBlank() || "ALL".equalsIgnoreCase(scopeTag))
-                ? List.of() : List.of(scopeTag.trim());
-        List<RagChunk> candidates = hybridRetriever.retrieve(
-                retrievalQuery, userId, scopeTags, candidateK, minScore, candidateK);
-        List<RagChunk> topChunks = chunkReranker.rerank(candidates, retrievalQuery, topK);
+        // 2. 统一混合检索（含默认参数兜底、作用域归约、双路 RRF、精排与结构化引用卡片）
+        HybridRetriever.RetrievalResult retrieved = hybridRetriever.search(
+                HybridRetriever.RetrievalRequest.of(retrievalQuery, userId, scopeTag));
 
         // 3. 零命中短路拦截：不调大模型，彻底杜绝无依据瞎编
-        if (topChunks.isEmpty()) {
+        if (retrieved.isEmpty()) {
             if (onDelta != null && !token.isCancelled()) {
                 onDelta.accept(NO_HIT_MESSAGE);
             }
             return new RagReply(NO_HIT_MESSAGE, List.of(), true);
         }
 
-        // 4. 组装带 [1][2] 编号的参考上下文与结构化引用卡片
+        // 4. 组装带 [1][2] 编号的参考上下文（引用卡片由 HybridRetriever 统一生成）
+        List<RagChunk> topChunks = retrieved.chunks();
+        List<LlmMessage.CitationItem> citations = retrieved.citations();
         StringBuilder contextBuilder = new StringBuilder();
-        List<LlmMessage.CitationItem> citations = new ArrayList<>(topChunks.size());
         for (int i = 0; i < topChunks.size(); i++) {
             int idx = i + 1;
             RagChunk chunk = topChunks.get(i);
@@ -103,15 +88,6 @@ public class RagChatService {
                     .append("》：\n")
                     .append(chunk.getContent())
                     .append("\n\n");
-
-            citations.add(LlmMessage.CitationItem.builder()
-                    .index(idx)
-                    .documentId(chunk.getDocumentId())
-                    .chunkId(chunk.getChunkId())
-                    .title(chunk.getDocumentTitle())
-                    .content(chunk.getContent())
-                    .similarity(chunk.getSimilarity() > 0 ? chunk.getSimilarity() : chunk.getRerankScore())
-                    .build());
         }
 
         // 5. 流式调用大模型并实时透传增量文本；用前 80 字探测模型是否主动拒答以决定是否保留 citations
