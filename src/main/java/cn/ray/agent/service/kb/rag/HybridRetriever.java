@@ -113,7 +113,7 @@ public class HybridRetriever {
                 (query, topK, minScore, userId, scopeTags) -> {
                     float[] queryVec = embeddingClient.embed(query);
                     List<DocumentChunkEntity> rows = chunkMapper.searchByVector(
-                            EmbeddingClient.toVectorLiteral(queryVec), userId, topK, minScore, scopeTags);
+                            DocumentChunkMapper.toVectorLiteral(queryVec), userId, topK, minScore, scopeTags);
                     return rows.stream().map(r -> RagChunk.builder()
                             .chunkId(r.getId())
                             .documentId(r.getDocumentId())

@@ -78,6 +78,9 @@ public class ReActAgentService {
         List<LlmMessage> messages = buildConversationMessages(sessionId, currentMessageId, userQuestion);
         Map<String, AgentTool> toolMap = tools.stream()
                 .collect(Collectors.toMap(AgentTool::name, Function.identity()));
+        List<LlmClient.ToolSpec> toolSpecs = tools.stream()
+                .map(t -> new LlmClient.ToolSpec(t.name(), t.description(), t.parameterSchema()))
+                .toList();
 
         String systemPrompt = buildSystemPrompt();
         StringBuilder fullAnswer = new StringBuilder();
@@ -96,7 +99,7 @@ public class ReActAgentService {
             Consumer<String> stepDelta = wrapParagraphSeparator(fullAnswer, onDelta);
 
             LlmClient.StreamResult stepResult = llmClient.streamChat(
-                    systemPrompt, messages, tools, stepDelta, token);
+                    systemPrompt, messages, toolSpecs, stepDelta, token);
             fullAnswer.append(stepResult.content());
             if (stepResult.usage() != null) {
                 totalTokens += stepResult.usage().totalTokens();

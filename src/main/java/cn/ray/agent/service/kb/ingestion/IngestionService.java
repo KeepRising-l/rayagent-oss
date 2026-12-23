@@ -372,7 +372,7 @@ public class IngestionService {
                         .documentId(task.getDocumentId())
                         .userId(task.getUserId())
                         .content(pc.content())
-                        .embeddingText(EmbeddingClient.toVectorLiteral(vectors.get(i)))
+                        .embeddingText(DocumentChunkMapper.toVectorLiteral(vectors.get(i)))
                         .chunkIndex(pc.chunkIndex())
                         .startOffset(pc.startOffset())
                         .endOffset(pc.endOffset())

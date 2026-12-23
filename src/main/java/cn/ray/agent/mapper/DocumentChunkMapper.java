@@ -31,4 +31,24 @@ public interface DocumentChunkMapper {
     record DocMetaRow(Long documentId, Double docWeight, LocalDateTime updatedAt, Integer totalChunks) {}
 
     List<DocMetaRow> findDocMetas(@Param("documentIds") Collection<Long> documentIds);
+
+    /**
+     * 转为 PostgreSQL pgvector 字面量字符串（如 "[0.123,-0.456,...]"），
+     * 配合 MyBatis XML 中的 CAST(#{embeddingText} AS vector) 直接入库与向量检索，零自定义 TypeHandler。
+     */
+    static String toVectorLiteral(float[] vector) {
+        if (vector == null || vector.length == 0) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(vector.length * 10 + 2);
+        sb.append('[');
+        for (int i = 0; i < vector.length; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(vector[i]);
+        }
+        sb.append(']');
+        return sb.toString();
+    }
 }

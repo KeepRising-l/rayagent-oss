@@ -1,5 +1,6 @@
 package cn.ray.agent.service.kb.rag;
 
+import cn.ray.agent.client.EmbeddingClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,7 @@ import java.util.Locale;
  */
 @Slf4j
 @Component
-public class QueryEmbeddingCache {
+public class QueryEmbeddingCache implements EmbeddingClient.EmbeddingCache {
 
     private static final String KEY_PREFIX = "rayagent:emb:v1:";
 

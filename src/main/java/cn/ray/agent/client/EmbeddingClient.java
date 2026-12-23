@@ -1,8 +1,6 @@
 package cn.ray.agent.client;
 
 import cn.ray.agent.common.BizException;
-import cn.ray.agent.service.kb.rag.Bm25Tokenizer;
-import cn.ray.agent.service.kb.rag.QueryEmbeddingCache;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +17,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 文本向量化（Embedding）客户端：默认调用 BAAI/bge-m3 输出 1024 维归一化浮点向量。
@@ -34,37 +34,55 @@ public class EmbeddingClient {
 
     private static final int MAX_BATCH_SIZE = 32;
     public static final int DEFAULT_DIM = 1024;
+    private static final Set<String> HASH_STOPWORDS = Set.of(
+            "的", "了", "是", "在", "和", "与", "或", "也", "就", "都", "而", "及", "等",
+            "我", "你", "他", "她", "它", "们", "这", "那", "有", "没", "不", "很", "会",
+            "要", "能", "可", "被", "把", "从", "对", "为", "以", "于", "之", "其", "并",
+            "什", "么", "怎", "如", "何", "哪", "些", "个", "吗", "呢", "吧", "啊", "请", "问",
+            "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for",
+            "is", "are", "was", "were", "be", "been", "being", "do", "does", "did",
+            "this", "that", "it", "its", "as", "by", "with", "from", "not", "no"
+    );
 
-    @Value("${embedding.api-url:${embedding.api.url:https://api.siliconflow.cn/v1/embeddings}}")
-    private String apiUrl;
+    /**
+     * 查询向量缓存接缝：由业务侧（如 QueryEmbeddingCache）实现，避免 client 包反向依赖 service 包。
+     */
+    public interface EmbeddingCache {
+        float[] get(String model, String text);
+        void put(String model, String text, float[] vector);
+    }
 
-    @Value("${embedding.api-key:${embedding.api.key:}}")
-    private String apiKey;
-
-    @Value("${embedding.model:BAAI/bge-m3}")
-    private String model;
-
-    /** 仅用于离线单测与无 Key 本地连通性校验的特征哈希向量开关（生产保持 false） */
-    @Value("${embedding.local-fallback:false}")
-    private boolean localFallback;
+    private final String apiUrl;
+    private final String apiKey;
+    private final String model;
+    private final boolean localFallback;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final QueryEmbeddingCache queryEmbeddingCache;
-
-    public EmbeddingClient() {
-        this((QueryEmbeddingCache) null);
-    }
+    private final EmbeddingCache queryEmbeddingCache;
 
     @Autowired
-    public EmbeddingClient(ObjectProvider<QueryEmbeddingCache> cacheProvider) {
-        this(cacheProvider == null ? null : cacheProvider.getIfAvailable());
+    public EmbeddingClient(
+            @Value("${embedding.api-url:${embedding.api.url:https://api.siliconflow.cn/v1/embeddings}}") String apiUrl,
+            @Value("${embedding.api-key:${embedding.api.key:}}") String apiKey,
+            @Value("${embedding.model:BAAI/bge-m3}") String model,
+            @Value("${embedding.local-fallback:false}") boolean localFallback,
+            ObjectProvider<EmbeddingCache> cacheProvider) {
+        this(apiUrl, apiKey, model, localFallback, cacheProvider == null ? null : cacheProvider.getIfAvailable());
     }
 
-    public EmbeddingClient(QueryEmbeddingCache queryEmbeddingCache) {
+    public EmbeddingClient(String apiUrl,
+                           String apiKey,
+                           String model,
+                           boolean localFallback,
+                           EmbeddingCache queryEmbeddingCache) {
+        this.apiUrl = apiUrl;
+        this.apiKey = apiKey;
+        this.model = model;
+        this.localFallback = localFallback;
         this.queryEmbeddingCache = queryEmbeddingCache;
     }
 
@@ -163,31 +181,11 @@ public class EmbeddingClient {
     }
 
     /**
-     * 转为 PostgreSQL pgvector 字面量字符串（如 "[0.123,-0.456,...]"），
-     * 配合 MyBatis XML 中的 CAST(#{embeddingText} AS vector) 直接入库，零自定义 TypeHandler。
-     */
-    public static String toVectorLiteral(float[] vector) {
-        if (vector == null || vector.length == 0) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder(vector.length * 10 + 2);
-        sb.append('[');
-        for (int i = 0; i < vector.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(vector[i]);
-        }
-        sb.append(']');
-        return sb.toString();
-    }
-
-    /**
-     * 确定性本地特征哈希 L2 归一化向量（支持离线无网环境运行评测与单测）。
+     * 确定性本地特征哈希 L2 归一化向量（支持离线无网环境运行评测与单测，不反向依赖业务分词器）。
      */
     public static float[] localFeatureHashVector(String text) {
         float[] vec = new float[DEFAULT_DIM];
-        List<String> tokens = Bm25Tokenizer.tokenize(text);
+        List<String> tokens = extractHashTokens(text);
         for (int i = 0; i < tokens.size(); i++) {
             String gram = tokens.get(i);
             addHashFeature(vec, gram, 1.0f);
@@ -208,6 +206,45 @@ public class EmbeddingClient {
             vec[0] = 1.0f;
         }
         return vec;
+    }
+
+    private static List<String> extractHashTokens(String text) {
+        List<String> tokens = new ArrayList<>();
+        if (text == null || text.isBlank()) {
+            return tokens;
+        }
+        int len = text.length();
+        int i = 0;
+        while (i < len) {
+            char c = text.charAt(i);
+            if ((c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)) {
+                String ch = String.valueOf(c);
+                if (!HASH_STOPWORDS.contains(ch)) {
+                    tokens.add(ch);
+                }
+                i++;
+            } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                int start = i;
+                while (i < len) {
+                    char ch = text.charAt(i);
+                    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                            || ch == '_' || ch == '-' || ch == '.') {
+                        i++;
+                    } else {
+                        break;
+                    }
+                }
+                String word = text.substring(start, i)
+                        .replaceAll("^[._-]+|[._-]+$", "")
+                        .toLowerCase(Locale.ROOT);
+                if (word.length() >= 2 && word.length() <= 80 && !HASH_STOPWORDS.contains(word)) {
+                    tokens.add(word);
+                }
+            } else {
+                i++;
+            }
+        }
+        return tokens;
     }
 
     private static void addHashFeature(float[] vec, String feature, float weight) {

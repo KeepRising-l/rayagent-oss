@@ -8,7 +8,6 @@ import cn.ray.agent.service.kb.rag.QueryEmbeddingCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.net.ssl.SSLSession;
 import java.io.ByteArrayInputStream;
@@ -40,9 +39,8 @@ class Batch3GuardAndRedisTest {
         when(redis.opsForValue()).thenReturn(valueOps);
 
         QueryEmbeddingCache cache = new QueryEmbeddingCache(redis);
-        EmbeddingClient client = new EmbeddingClient(cache);
-        ReflectionTestUtils.setField(client, "model", "BAAI/bge-m3");
-        ReflectionTestUtils.setField(client, "localFallback", true);
+        EmbeddingClient client = new EmbeddingClient(
+                "https://api.siliconflow.cn/v1/embeddings", "", "BAAI/bge-m3", true, cache);
 
         Map<String, String> store = new java.util.HashMap<>();
         when(valueOps.get(anyString())).thenAnswer(inv -> store.get(inv.<String>getArgument(0)));

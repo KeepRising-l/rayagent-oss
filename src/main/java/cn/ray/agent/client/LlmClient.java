@@ -3,12 +3,12 @@ package cn.ray.agent.client;
 import cn.ray.agent.common.BizException;
 import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.model.LlmMessage;
-import cn.ray.agent.service.chat.tool.AgentTool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -41,29 +41,35 @@ import java.util.function.Consumer;
 @Component
 public class LlmClient {
 
-    @Value("${llm.base-url:https://api.deepseek.com}")
-    private String baseUrl;
-
-    @Value("${llm.api-key:}")
-    private String apiKey;
-
-    @Value("${llm.model:deepseek-chat}")
-    private String model;
-
-    @Value("${llm.temperature:0.5}")
-    private double defaultTemperature;
-
-    @Value("${llm.max-tokens:2048}")
-    private int maxTokens;
-
-    @Value("${llm.timeout-seconds:90}")
-    private int timeoutSeconds;
+    private final String baseUrl;
+    private final String apiKey;
+    private final String model;
+    private final double defaultTemperature;
+    private final int maxTokens;
+    private final int timeoutSeconds;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired
+    public LlmClient(@Value("${llm.base-url:https://api.deepseek.com}") String baseUrl,
+                     @Value("${llm.api-key:}") String apiKey,
+                     @Value("${llm.model:deepseek-chat}") String model,
+                     @Value("${llm.temperature:0.5}") double defaultTemperature,
+                     @Value("${llm.max-tokens:2048}") int maxTokens,
+                     @Value("${llm.timeout-seconds:90}") int timeoutSeconds) {
+        this.baseUrl = baseUrl;
+        this.apiKey = apiKey;
+        this.model = model;
+        this.defaultTemperature = defaultTemperature;
+        this.maxTokens = maxTokens;
+        this.timeoutSeconds = timeoutSeconds;
+    }
+
+    public record ToolSpec(String name, String description, Map<String, Object> parameterSchema) {}
 
     public record TokenUsage(int promptTokens, int completionTokens, int totalTokens) {}
 
@@ -78,7 +84,7 @@ public class LlmClient {
      */
     public StreamResult streamChat(String systemPrompt,
                                    List<LlmMessage> messages,
-                                   List<AgentTool> tools,
+                                   List<ToolSpec> tools,
                                    Consumer<String> onDelta,
                                    StreamCancelToken cancelToken) {
         return streamChat(systemPrompt, messages, tools, defaultTemperature, onDelta, cancelToken);
@@ -86,7 +92,7 @@ public class LlmClient {
 
     public StreamResult streamChat(String systemPrompt,
                                    List<LlmMessage> messages,
-                                   List<AgentTool> tools,
+                                   List<ToolSpec> tools,
                                    double temperature,
                                    Consumer<String> onDelta,
                                    StreamCancelToken cancelToken) {
@@ -256,7 +262,7 @@ public class LlmClient {
     }
 
     String buildRequestBody(String systemPrompt, List<LlmMessage> messages,
-                            List<AgentTool> tools, double temperature, boolean stream) {
+                            List<ToolSpec> tools, double temperature, boolean stream) {
         try {
             ObjectNode root = objectMapper.createObjectNode();
             root.put("model", model.trim());
@@ -271,7 +277,7 @@ public class LlmClient {
             // 挂载工具 JSON Schema：没有这段定义，模型只会用嘴说“我帮你搜一下”，而不会产出结构化 tool_calls
             if (tools != null && !tools.isEmpty()) {
                 ArrayNode toolsArray = root.putArray("tools");
-                for (AgentTool tool : tools) {
+                for (ToolSpec tool : tools) {
                     ObjectNode toolNode = toolsArray.addObject();
                     toolNode.put("type", "function");
                     ObjectNode fn = toolNode.putObject("function");

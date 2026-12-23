@@ -2,12 +2,10 @@ package cn.ray.agent.client;
 
 import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.model.LlmMessage;
-import cn.ray.agent.service.chat.tool.AgentTool;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -24,17 +22,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class LlmClientStreamTest {
 
     private HttpServer mockServer;
-    private LlmClient llmClient;
 
     @BeforeEach
     void setUp() throws Exception {
         mockServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        llmClient = new LlmClient();
-        ReflectionTestUtils.setField(llmClient, "apiKey", "test-key");
-        ReflectionTestUtils.setField(llmClient, "model", "deepseek-chat");
-        ReflectionTestUtils.setField(llmClient, "defaultTemperature", 0.5);
-        ReflectionTestUtils.setField(llmClient, "maxTokens", 1024);
-        ReflectionTestUtils.setField(llmClient, "timeoutSeconds", 10);
+    }
+
+    private LlmClient createClient(int timeoutSeconds) {
+        String baseUrl = "http://127.0.0.1:" + mockServer.getAddress().getPort();
+        return new LlmClient(baseUrl, "test-key", "deepseek-chat", 0.5, 1024, timeoutSeconds);
     }
 
     @AfterEach
@@ -61,16 +57,10 @@ class LlmClientStreamTest {
             }
         });
         mockServer.start();
-        String baseUrl = "http://127.0.0.1:" + mockServer.getAddress().getPort();
-        ReflectionTestUtils.setField(llmClient, "baseUrl", baseUrl);
+        LlmClient llmClient = createClient(10);
 
         List<String> deltas = new ArrayList<>();
-        AgentTool dummyTool = new AgentTool() {
-            @Override public String name() { return "web_search"; }
-            @Override public String description() { return "search"; }
-            @Override public Map<String, Object> parameterSchema() { return Map.of("type", "object"); }
-            @Override public ToolResult execute(String argumentsJson) { return ToolResult.textOnly("{}"); }
-        };
+        LlmClient.ToolSpec dummyTool = new LlmClient.ToolSpec("web_search", "search", Map.of("type", "object"));
 
         LlmClient.StreamResult res = llmClient.streamChat(
                 "sys", List.of(LlmMessage.user("查一下")), List.of(dummyTool),
@@ -101,7 +91,7 @@ class LlmClientStreamTest {
             }
         });
         mockServer.start();
-        ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
+        LlmClient llmClient = createClient(10);
 
         StreamCancelToken cancelToken = new StreamCancelToken();
         List<String> deltas = new ArrayList<>();
@@ -132,8 +122,7 @@ class LlmClientStreamTest {
             }
         });
         mockServer.start();
-        ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
-        ReflectionTestUtils.setField(llmClient, "timeoutSeconds", 15);
+        LlmClient llmClient = createClient(15);
 
         StreamCancelToken cancelToken = new StreamCancelToken();
         CountDownLatch gotFirstChunk = new CountDownLatch(1);
@@ -178,7 +167,7 @@ class LlmClientStreamTest {
             }
         });
         mockServer.start();
-        ReflectionTestUtils.setField(llmClient, "baseUrl", "http://127.0.0.1:" + mockServer.getAddress().getPort());
+        LlmClient llmClient = createClient(10);
 
         LlmClient.StreamResult res = llmClient.streamChat(
                 "sys", List.of(LlmMessage.user("hi")), List.of(), d -> {}, new StreamCancelToken());
