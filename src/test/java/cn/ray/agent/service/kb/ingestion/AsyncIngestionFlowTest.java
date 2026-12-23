@@ -8,9 +8,6 @@ import cn.ray.agent.mapper.DocumentChunkMapper;
 import cn.ray.agent.mapper.DocumentMapper;
 import cn.ray.agent.mapper.IngestionTaskMapper;
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.rabbit.connection.CorrelationData;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -33,7 +30,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest(properties = {
@@ -59,19 +55,10 @@ class AsyncIngestionFlowTest {
     private TransactionTemplate transactionTemplate;
 
     @MockBean
-    private RabbitTemplate rabbitTemplate;
+    private IngestionTaskDispatcher taskDispatcher;
 
     @Test
     void outboxDispatchOptimisticLeaseBatchInsertAndDuplicateMessageIdempotency() {
-        // 模拟 RabbitMQ Broker 返回 Publisher Confirm ACK
-        doAnswer(invocation -> {
-            CorrelationData cd = invocation.getArgument(3);
-            if (cd != null) {
-                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
-            }
-            return null;
-        }).when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
-
         String mdContent = """
                 # RabbitMQ 死信队列设计
                 当消费端调用 basicReject 且设置 requeue=false 时，消息不会无限重回原队列，而是路由到 DLX 死信交换机。
@@ -129,14 +116,6 @@ class AsyncIngestionFlowTest {
 
     @Test
     void uploadAdmissionEnforcesFormatSizeQuotaAndBatchedDocumentListing() {
-        doAnswer(invocation -> {
-            CorrelationData cd = invocation.getArgument(3);
-            if (cd != null) {
-                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
-            }
-            return null;
-        }).when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
-
         Long userId = 77L;
 
         // 1. 拒绝不支持的扩展名与超限文件大小
@@ -234,18 +213,12 @@ class AsyncIngestionFlowTest {
 
         List<String> deliveredTaskIds = Collections.synchronizedList(new ArrayList<>());
         doAnswer(invocation -> {
-            Message msg = invocation.getArgument(2);
-            String body = new String(msg.getBody(), StandardCharsets.UTF_8);
-            String tid = body.replaceAll(".*\"taskId\":\"([^\"]+)\".*", "$1");
-            deliveredTaskIds.add(tid);
-            // 故意拉长发 MQ I/O，制造并发投递窗口冲突
+            IngestionTaskEntity.TaskMessage payload = invocation.getArgument(0);
+            deliveredTaskIds.add(payload.taskId());
+            // 故意拉长投递 I/O，制造并发投递窗口冲突
             Thread.sleep(25);
-            CorrelationData cd = invocation.getArgument(3);
-            if (cd != null) {
-                cd.getFuture().complete(new CorrelationData.Confirm(true, null));
-            }
             return null;
-        }).when(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
+        }).when(taskDispatcher).publish(any(IngestionTaskEntity.TaskMessage.class));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);

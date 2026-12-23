@@ -3,25 +3,17 @@ package cn.ray.agent.service.kb.ingestion;
 import cn.ray.agent.client.EmbeddingClient;
 import cn.ray.agent.common.BizException;
 import cn.ray.agent.common.PageResult;
-import cn.ray.agent.config.RabbitMqConfig;
-import cn.ray.agent.entity.Bm25TermEntity;
 import cn.ray.agent.entity.DocumentChunkEntity;
 import cn.ray.agent.entity.DocumentEntity;
 import cn.ray.agent.entity.IngestionTaskEntity;
-import cn.ray.agent.mapper.Bm25IndexMapper;
 import cn.ray.agent.mapper.DocumentChunkMapper;
 import cn.ray.agent.mapper.DocumentMapper;
 import cn.ray.agent.mapper.IngestionTaskMapper;
-import cn.ray.agent.service.kb.rag.Bm25Tokenizer;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import cn.ray.agent.service.kb.rag.Bm25Searcher;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageDeliveryMode;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.connection.CorrelationData;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,7 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 知识库文档可靠异步入库核心服务（本地消息表 Outbox + RabbitMQ + 乐观锁租约 + 事务拆分）。
@@ -65,13 +56,12 @@ public class IngestionService {
     private final DocumentMapper documentMapper;
     private final IngestionTaskMapper taskMapper;
     private final DocumentChunkMapper chunkMapper;
-    private final Bm25IndexMapper bm25Mapper;
+    private final Bm25Searcher bm25Searcher;
     private final LocalFileStore fileStore;
     private final DocumentParseChunker parseChunker;
     private final EmbeddingClient embeddingClient;
     private final TransactionTemplate transactionTemplate;
-    private final ObjectProvider<RabbitTemplate> rabbitTemplateProvider;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider;
 
     @Value("${kb.max-file-size:20971520}")
     private long maxFileSize = 20_971_520L;
@@ -91,21 +81,21 @@ public class IngestionService {
     public IngestionService(DocumentMapper documentMapper,
                             IngestionTaskMapper taskMapper,
                             DocumentChunkMapper chunkMapper,
-                            Bm25IndexMapper bm25Mapper,
+                            Bm25Searcher bm25Searcher,
                             LocalFileStore fileStore,
                             DocumentParseChunker parseChunker,
                             EmbeddingClient embeddingClient,
                             TransactionTemplate transactionTemplate,
-                            ObjectProvider<RabbitTemplate> rabbitTemplateProvider) {
+                            ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider) {
         this.documentMapper = documentMapper;
         this.taskMapper = taskMapper;
         this.chunkMapper = chunkMapper;
-        this.bm25Mapper = bm25Mapper;
+        this.bm25Searcher = bm25Searcher;
         this.fileStore = fileStore;
         this.parseChunker = parseChunker;
         this.embeddingClient = embeddingClient;
         this.transactionTemplate = transactionTemplate;
-        this.rabbitTemplateProvider = rabbitTemplateProvider;
+        this.taskDispatcherProvider = taskDispatcherProvider;
     }
 
     public record UploadRequest(
@@ -276,13 +266,23 @@ public class IngestionService {
     }
 
     /**
+     * 定时补偿调度入口：回收宕机消费者的过期租约并扫描本地 Outbox 表投递 MQ 消息。
+     */
+    @Scheduled(initialDelayString = "${kb.ingestion.initial-delay-ms:3000}",
+               fixedDelayString = "${kb.ingestion.dispatch-interval-ms:3000}")
+    public void recoverAndDispatch() {
+        recoverExpiredLeases();
+        dispatchOutbox();
+    }
+
+    /**
      * 第 2 阶段（Outbox 投递器）：
      * 1) 短事务内 FOR UPDATE SKIP LOCKED 抢占待投递任务并顺延投递租约后立刻释放锁；
-     * 2) 事务外逐条发往 RabbitMQ，拿到 Broker Confirm 后再回标 PUBLISHED（不让 MQ 阻塞数据库连接）。
+     * 2) 事务外经由 IngestionTaskDispatcher 逐条投递并拿到确认后再回标 PUBLISHED（不让 MQ 阻塞数据库连接）。
      */
     public int dispatchOutbox() {
-        RabbitTemplate rabbitTemplate = rabbitTemplateProvider.getIfAvailable();
-        if (rabbitTemplate == null) {
+        IngestionTaskDispatcher dispatcher = taskDispatcherProvider.getIfAvailable();
+        if (dispatcher == null) {
             return 0;
         }
         LocalDateTime now = LocalDateTime.now();
@@ -300,7 +300,7 @@ public class IngestionService {
         int sent = 0;
         for (IngestionTaskEntity task : tasks) {
             try {
-                publishWithConfirm(rabbitTemplate, new IngestionTaskEntity.TaskMessage(task.getId(), task.getDocumentVersion()));
+                dispatcher.publish(new IngestionTaskEntity.TaskMessage(task.getId(), task.getDocumentVersion()));
                 taskMapper.markPublished(task.getId(), LocalDateTime.now());
                 sent++;
             } catch (Exception e) {
@@ -310,22 +310,6 @@ public class IngestionService {
             }
         }
         return sent;
-    }
-
-    private void publishWithConfirm(RabbitTemplate rabbitTemplate, IngestionTaskEntity.TaskMessage payload) throws Exception {
-        MessageProperties props = new MessageProperties();
-        props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-        props.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-        props.setMessageId(payload.taskId());
-
-        CorrelationData correlation = new CorrelationData(UUID.randomUUID().toString());
-        Message message = new Message(objectMapper.writeValueAsBytes(payload), props);
-        rabbitTemplate.send(RabbitMqConfig.EXCHANGE, RabbitMqConfig.ROUTING_KEY, message, correlation);
-
-        CorrelationData.Confirm confirm = correlation.getFuture().get(5, TimeUnit.SECONDS);
-        if (confirm == null || !confirm.isAck() || correlation.getReturned() != null) {
-            throw new IllegalStateException("RabbitMQ Broker 未确认接收或路由失败");
-        }
     }
 
     /**
@@ -370,20 +354,20 @@ public class IngestionService {
                     .toList();
             List<float[]> vectors = embeddingClient.embedBatch(textsToEmbed);
 
-            // 在事务外一次性完成 BM25 分词并预存每块的 token_count 与文档级统计汇总
+            // 在事务外经由 BM25 模块一次性完成分词并预存每块的 token_count 与文档级统计汇总
             List<DocumentChunkEntity> chunkEntities = new ArrayList<>(parsed.chunks().size());
             Map<Integer, Map<String, Integer>> chunkTfByIndex = new LinkedHashMap<>(parsed.chunks().size());
             int indexedChunkCount = 0;
             long totalDocTokens = 0L;
             for (int i = 0; i < parsed.chunks().size(); i++) {
                 DocumentParseChunker.ParsedChunk pc = parsed.chunks().get(i);
-                Map<String, Integer> tfMap = Bm25Tokenizer.termFrequencies(pc.content());
-                int tokenCount = tfMap.values().stream().mapToInt(Integer::intValue).sum();
+                Bm25Searcher.PreparedChunkTerms prepared = bm25Searcher.prepareChunkTerms(pc.content());
+                int tokenCount = prepared.tokenCount();
                 if (tokenCount > 0) {
                     indexedChunkCount++;
                     totalDocTokens += tokenCount;
                 }
-                chunkTfByIndex.put(pc.chunkIndex(), tfMap);
+                chunkTfByIndex.put(pc.chunkIndex(), prepared.termFrequencies());
                 chunkEntities.add(DocumentChunkEntity.builder()
                         .documentId(task.getDocumentId())
                         .userId(task.getUserId())
@@ -412,33 +396,16 @@ public class IngestionService {
                     throw new IllegalStateException("任务租约已失效，放弃本次旧消费者提交");
                 }
 
-                bm25Mapper.deleteByDocumentId(task.getDocumentId());
+                bm25Searcher.deleteDocumentIndex(task.getDocumentId());
                 chunkMapper.deleteByDocumentId(task.getDocumentId());
 
                 for (int i = 0; i < chunkEntities.size(); i += BATCH_INSERT_LIMIT) {
                     chunkMapper.batchInsertChunks(chunkEntities.subList(i, Math.min(i + BATCH_INSERT_LIMIT, chunkEntities.size())));
                 }
 
-                // 取出刚插入分块的自增主键，复用事务外已算好的词频表构建并批量写入 BM25 倒排表
+                // 取出刚插入分块的自增主键，交由 BM25 模块批量写入倒排表
                 List<DocumentChunkEntity> savedChunks = chunkMapper.listByDocumentId(task.getDocumentId());
-                List<Bm25TermEntity> termRows = new ArrayList<>();
-                for (DocumentChunkEntity sc : savedChunks) {
-                    Map<String, Integer> tfMap = chunkTfByIndex.get(sc.getChunkIndex());
-                    if (tfMap == null) {
-                        tfMap = Bm25Tokenizer.termFrequencies(sc.getContent());
-                    }
-                    for (Map.Entry<String, Integer> entry : tfMap.entrySet()) {
-                        termRows.add(Bm25TermEntity.builder()
-                                .chunkId(sc.getId())
-                                .userId(task.getUserId())
-                                .term(entry.getKey())
-                                .tf(entry.getValue())
-                                .build());
-                    }
-                }
-                for (int i = 0; i < termRows.size(); i += BATCH_INSERT_LIMIT) {
-                    bm25Mapper.batchInsertTerms(termRows.subList(i, Math.min(i + BATCH_INSERT_LIMIT, termRows.size())));
-                }
+                bm25Searcher.writeDocumentIndex(task.getUserId(), savedChunks, chunkTfByIndex);
 
                 documentMapper.markReady(task.getDocumentId(), task.getDocumentVersion(),
                         parsed.fullText(), parsed.fullText().length(), parsed.docType(),
@@ -508,7 +475,7 @@ public class IngestionService {
         }
         transactionTemplate.executeWithoutResult(status -> {
             taskMapper.cancelActiveForDocument(documentId);
-            bm25Mapper.deleteByDocumentId(documentId);
+            bm25Searcher.deleteDocumentIndex(documentId);
             chunkMapper.deleteByDocumentId(documentId);
             documentMapper.softDelete(documentId, userId);
         });

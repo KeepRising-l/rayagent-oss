@@ -1,5 +1,7 @@
 package cn.ray.agent.service.kb.rag;
 
+import cn.ray.agent.entity.Bm25TermEntity;
+import cn.ray.agent.entity.DocumentChunkEntity;
 import cn.ray.agent.mapper.Bm25IndexMapper;
 import cn.ray.agent.model.RagChunk;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +40,56 @@ public class Bm25Searcher {
     public static final double K1 = 1.2;
     /** 段落长度惩罚系数：长段落天然更容易撞上关键词，需按 chunkLen / avgLen 做归一化 */
     public static final double B = 0.75;
+    private static final int BATCH_INSERT_LIMIT = 500;
 
     private final Bm25IndexMapper bm25Mapper;
+
+    public record PreparedChunkTerms(int tokenCount, Map<String, Integer> termFrequencies) {}
+
+    /**
+     * 事务外预处理单个分块的 BM25 分词与总词数，供入库写 document_chunk.token_count 及后续写倒排表复用。
+     */
+    public PreparedChunkTerms prepareChunkTerms(String content) {
+        Map<String, Integer> tfMap = Bm25Tokenizer.termFrequencies(content);
+        int tokenCount = tfMap.values().stream().mapToInt(Integer::intValue).sum();
+        return new PreparedChunkTerms(tokenCount, tfMap);
+    }
+
+    /**
+     * 批量写入指定文档各分块的 BM25 倒排词频表（500 条一批，由 BM25 模块统一维护读写表结构不变量）。
+     */
+    public void writeDocumentIndex(Long userId,
+                                   List<DocumentChunkEntity> savedChunks,
+                                   Map<Integer, Map<String, Integer>> precomputedTfByIndex) {
+        if (savedChunks == null || savedChunks.isEmpty()) {
+            return;
+        }
+        List<Bm25TermEntity> termRows = new ArrayList<>();
+        for (DocumentChunkEntity sc : savedChunks) {
+            Map<String, Integer> tfMap = precomputedTfByIndex == null ? null : precomputedTfByIndex.get(sc.getChunkIndex());
+            if (tfMap == null) {
+                tfMap = Bm25Tokenizer.termFrequencies(sc.getContent());
+            }
+            for (Map.Entry<String, Integer> entry : tfMap.entrySet()) {
+                termRows.add(Bm25TermEntity.builder()
+                        .chunkId(sc.getId())
+                        .userId(userId)
+                        .term(entry.getKey())
+                        .tf(entry.getValue())
+                        .build());
+            }
+        }
+        for (int i = 0; i < termRows.size(); i += BATCH_INSERT_LIMIT) {
+            bm25Mapper.batchInsertTerms(termRows.subList(i, Math.min(i + BATCH_INSERT_LIMIT, termRows.size())));
+        }
+    }
+
+    /**
+     * 删除指定文档关联的全部 BM25 倒排记录（文档覆盖重建或软删时调用）。
+     */
+    public void deleteDocumentIndex(Long documentId) {
+        bm25Mapper.deleteByDocumentId(documentId);
+    }
 
     public List<RagChunk> search(String query, int topK, Long userId, Collection<String> scopeTags) {
         if (query == null || query.isBlank() || userId == null || topK <= 0) {
