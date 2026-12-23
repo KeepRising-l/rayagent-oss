@@ -1,4 +1,4 @@
-package cn.ray.agent.service.kb.eval;
+package cn.ray.agent.evaluation;
 
 import cn.ray.agent.mapper.Bm25IndexMapper;
 import cn.ray.agent.model.RagChunk;

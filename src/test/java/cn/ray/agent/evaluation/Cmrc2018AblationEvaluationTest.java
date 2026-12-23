@@ -1,7 +1,6 @@
 package cn.ray.agent.evaluation;
 
 import cn.ray.agent.client.EmbeddingClient;
-import cn.ray.agent.service.kb.eval.RagEvaluator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
