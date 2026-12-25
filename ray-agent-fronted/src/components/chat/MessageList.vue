@@ -170,8 +170,8 @@ defineExpose({ scrollToBottom, atBottom })
         <span v-for="i in 3" :key="i" class="skeleton" :style="{ width: `${60 + i * 8}%` }"></span>
       </div>
 
-      <!-- Claude 风格欢迎态：沉稳衬线问候 + 灵感提示卡片 -->
-      <section v-else-if="!messages.length" class="welcome">
+      <!-- 欢迎态：浅色暖纸水彩 / 深色星夜插画，居中磨砂问候卡无缝切昼夜 -->
+      <section v-else-if="!messages.length" class="welcome" :class="{ 'is-dark': ui.isDark, 'is-light': !ui.isDark }">
         <div class="hero-top">
           <div class="hero-badge">
             <img class="hero-avatar" :src="assistant.avatarSrc" alt="" aria-hidden="true" @error="assistant.useDefaultAvatar()" />
@@ -303,16 +303,72 @@ defineExpose({ scrollToBottom, atBottom })
 }
 
 .hero-title {
-  font-family: var(--font-serif);
-  font-size: 32px;
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  font-family: var(--font);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
   color: var(--text);
 }
 
 .welcome-greeting {
   color: var(--text);
+}
+
+/* 欢迎态双主题居中磨砂浮卡：切换昼夜零位移跳变 */
+.welcome.is-dark,
+.welcome.is-light {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 20vh;
+}
+
+.welcome.is-dark .hero-top,
+.welcome.is-light .hero-top {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 30px;
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.welcome.is-dark .hero-top {
+  background: rgba(14, 18, 30, 0.74);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 12px 38px rgba(3, 6, 15, 0.48);
+}
+
+.welcome.is-light .hero-top {
+  background: rgba(250, 249, 245, 0.78);
+  border: 1px solid rgba(20, 20, 19, 0.09);
+  box-shadow: 0 8px 28px rgba(20, 20, 19, 0.06);
+}
+
+.welcome.is-dark .hero-title,
+.welcome.is-light .hero-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.welcome.is-dark .hero-badge {
+  background: rgba(24, 31, 50, 0.78);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+.welcome.is-light .hero-badge {
+  background: rgba(242, 238, 230, 0.86);
+  border-color: rgba(20, 20, 19, 0.08);
+}
+
+.welcome.is-dark .prompt-card,
+.welcome.is-light .prompt-card {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .hero-sub {

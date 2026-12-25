@@ -9,9 +9,11 @@ import cn.ray.agent.entity.IngestionTaskEntity;
 import cn.ray.agent.mapper.DocumentChunkMapper;
 import cn.ray.agent.mapper.DocumentMapper;
 import cn.ray.agent.mapper.IngestionTaskMapper;
+import cn.ray.agent.service.evolution.EvolutionService;
 import cn.ray.agent.service.kb.rag.Bm25Searcher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -62,12 +64,13 @@ public class IngestionService {
     private final EmbeddingClient embeddingClient;
     private final TransactionTemplate transactionTemplate;
     private final ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider;
+    private final ObjectProvider<EvolutionService> evolutionServiceProvider;
 
     @Value("${kb.max-file-size:20971520}")
     private long maxFileSize = 20_971_520L;
 
-    @Value("${kb.max-documents-per-user:20}")
-    private int maxDocumentsPerUser = 20;
+    @Value("${kb.max-documents-per-user:200}")
+    private int maxDocumentsPerUser = 200;
 
     @Value("${kb.ingestion.max-attempts:3}")
     private int maxAttempts = 3;
@@ -78,6 +81,7 @@ public class IngestionService {
     @Value("${kb.ingestion.retry-delay-seconds:30}")
     private int retryDelaySeconds = 30;
 
+    @Autowired
     public IngestionService(DocumentMapper documentMapper,
                             IngestionTaskMapper taskMapper,
                             DocumentChunkMapper chunkMapper,
@@ -86,7 +90,8 @@ public class IngestionService {
                             DocumentParseChunker parseChunker,
                             EmbeddingClient embeddingClient,
                             TransactionTemplate transactionTemplate,
-                            ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider) {
+                            ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider,
+                            ObjectProvider<EvolutionService> evolutionServiceProvider) {
         this.documentMapper = documentMapper;
         this.taskMapper = taskMapper;
         this.chunkMapper = chunkMapper;
@@ -96,6 +101,20 @@ public class IngestionService {
         this.embeddingClient = embeddingClient;
         this.transactionTemplate = transactionTemplate;
         this.taskDispatcherProvider = taskDispatcherProvider;
+        this.evolutionServiceProvider = evolutionServiceProvider;
+    }
+
+    public IngestionService(DocumentMapper documentMapper,
+                            IngestionTaskMapper taskMapper,
+                            DocumentChunkMapper chunkMapper,
+                            Bm25Searcher bm25Searcher,
+                            LocalFileStore fileStore,
+                            DocumentParseChunker parseChunker,
+                            EmbeddingClient embeddingClient,
+                            TransactionTemplate transactionTemplate,
+                            ObjectProvider<IngestionTaskDispatcher> taskDispatcherProvider) {
+        this(documentMapper, taskMapper, chunkMapper, bm25Searcher, fileStore, parseChunker,
+                embeddingClient, transactionTemplate, taskDispatcherProvider, null);
     }
 
     public record UploadRequest(
@@ -261,6 +280,51 @@ public class IngestionService {
         return new PageResult<>(safePage, safeSize, total, totalPages, records);
     }
 
+    public record ChunkView(Long chunkId, Integer chunkIndex, String content) {}
+
+    public record DocumentChunksView(
+            Long documentId,
+            String title,
+            String fileName,
+            String tag,
+            String status,
+            List<ChunkView> chunks
+    ) {}
+
+    public DocumentChunksView getDocumentChunks(Long documentId, Long userId) {
+        DocumentEntity doc = documentMapper.findById(documentId);
+        if (doc == null || (userId != null && !userId.equals(doc.getUserId()))) {
+            throw new BizException(404, "文档不存在");
+        }
+        List<DocumentChunkEntity> entities = chunkMapper.listByDocumentId(documentId);
+        List<ChunkView> views = entities.stream()
+                .map(c -> new ChunkView(c.getId(), c.getChunkIndex(), c.getContent()))
+                .toList();
+        return new DocumentChunksView(
+                doc.getId(),
+                doc.getTitle(),
+                doc.getFileName(),
+                doc.getTag(),
+                doc.getStatus(),
+                views
+        );
+    }
+
+    public Map<String, Object> getDocumentFullText(Long documentId, Long userId) {
+        DocumentEntity doc = documentMapper.findById(documentId);
+        if (doc == null || (userId != null && !userId.equals(doc.getUserId()))) {
+            throw new BizException(404, "文档不存在");
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("documentId", doc.getId());
+        out.put("title", doc.getTitle());
+        out.put("fileName", doc.getFileName());
+        out.put("tag", doc.getTag());
+        out.put("status", doc.getStatus());
+        out.put("fullText", doc.getFullText() == null ? "" : doc.getFullText());
+        return out;
+    }
+
     public List<String> listTags(Long userId) {
         return documentMapper.listDistinctTagsByUserId(userId);
     }
@@ -412,6 +476,16 @@ public class IngestionService {
                         readyChunkCount, readyTotalTokens);
             });
             log.info("[Ingestion] 文档异步入库完成 docId={} chunks={}", task.getDocumentId(), chunkEntities.size());
+            // 文档 READY 后非阻塞派发 Wiki 增量编译任务（不阻断原文档入库状态）
+            EvolutionService evo = evolutionServiceProvider == null ? null : evolutionServiceProvider.getIfAvailable();
+            if (evo != null) {
+                try {
+                    evo.submitDocumentCompile(task.getUserId(), task.getDocumentId(), task.getDocumentVersion());
+                } catch (Exception evoErr) {
+                    log.warn("[Ingestion] 派发 Wiki 增量编译任务失败（不影响文档入库）docId={}: {}",
+                            task.getDocumentId(), evoErr.getMessage());
+                }
+            }
         } catch (Exception e) {
             handleProcessFailure(task, leaseToken, e);
         }

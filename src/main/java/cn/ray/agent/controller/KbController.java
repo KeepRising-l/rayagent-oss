@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/kb")
@@ -56,6 +57,18 @@ public class KbController {
     public Result<List<String>> tags(HttpServletRequest http) {
         long userId = AuthInterceptor.currentUserId(http);
         return Result.success(ingestionService.listTags(userId));
+    }
+
+    @GetMapping("/documents/{id}/chunks")
+    public Result<IngestionService.DocumentChunksView> chunks(@PathVariable Long id, HttpServletRequest http) {
+        long userId = AuthInterceptor.currentUserId(http);
+        return Result.success(ingestionService.getDocumentChunks(id, userId));
+    }
+
+    @GetMapping("/documents/{id}/full-text")
+    public Result<Map<String, Object>> fullText(@PathVariable Long id, HttpServletRequest http) {
+        long userId = AuthInterceptor.currentUserId(http);
+        return Result.success(ingestionService.getDocumentFullText(id, userId));
     }
 
     @DeleteMapping("/documents/{id}")

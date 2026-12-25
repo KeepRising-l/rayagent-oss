@@ -24,13 +24,33 @@ const cards = computed(() =>
   mergeAdjacentCitations(props.citations || [], { limit: props.miss ? 5 : 3 }),
 )
 
+const hasWeb = computed(() => cards.value.some((c) => c.isWeb))
+const hasKb = computed(() => cards.value.some((c) => !c.isWeb))
+
+const headBadgeText = computed(() => {
+  if (props.miss) return `未命中线索 ${cards.length} 张`
+  if (hasWeb.value && !hasKb.value) return `联网来源 ${cards.value.length} 条`
+  if (hasWeb.value && hasKb.value) return `参考来源 ${cards.value.length} 条`
+  return `来源 ${cards.value.length} 张`
+})
+
+const headDescText = computed(() => {
+  if (props.miss) return '没有找到足够相关的内容，以下为接近的片段（可点击定位）'
+  if (hasWeb.value && !hasKb.value) return '联网检索到的参考网页（点击在新标签页打开）'
+  if (hasWeb.value && hasKb.value) return '知识库笔记与联网参考网页（点击定位原文或打开网页）'
+  return '检索到的笔记片段（点击可跳转原文并高亮命中位置）'
+})
+
 /** 片段预览：折叠空白并截断，避免卡片高度失控 */
 function preview(text) {
   const flat = String(text || '').replace(/\s+/g, ' ').trim()
   return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat
 }
 
-function chunkLabel(citation) {
+function cardMeta(citation) {
+  if (citation.isWeb) {
+    return citation.hostname || '公开网页'
+  }
   const count = citation.chunkIds?.length || (citation.chunkId != null ? 1 : 0)
   if (!count) return ''
   const first = citation.chunkIds?.[0] ?? citation.chunkId
@@ -42,42 +62,42 @@ function chunkLabel(citation) {
   <div v-if="cards.length || miss" class="citations">
     <p class="citations-head">
       <span class="tag" :class="miss ? 'miss' : 'hit'">
-        {{ miss ? `未命中线索 ${cards.length} 张` : `来源 ${cards.length} 张` }}
+        {{ headBadgeText }}
       </span>
       <span class="head-text">
-        {{
-          miss
-            ? '没有找到足够相关的内容，以下为接近的片段（可点击定位）'
-            : '检索到的笔记片段（点击可跳转原文并高亮命中位置）'
-        }}
+        {{ headDescText }}
       </span>
     </p>
 
     <div v-if="cards.length" class="source-cards">
       <button
         v-for="citation in cards"
-        :key="`${citation.documentId}-${citation.index}`"
+        :key="`${citation.documentId ?? citation.url ?? 'c'}-${citation.index}`"
         type="button"
         class="source-card"
-        :aria-label="`打开文档 ${citation.documentTitle}，相似度 ${simPercent(citation.similarity)}`"
-        :title="'点击跳转原文并高亮命中位置'"
+        :aria-label="
+          citation.isWeb
+            ? `打开网页 ${citation.documentTitle}`
+            : `打开文档 ${citation.documentTitle}，相似度 ${simPercent(citation.similarity)}`
+        "
+        :title="citation.isWeb ? `点击打开原网页：${citation.url}` : '点击跳转原文并高亮命中位置'"
         @click="emit('open', citation)"
       >
-        <!-- 相似度徽章只在有【语义】相似度时显示：只有关键词命中的分块没有余弦相似度，
-             显示 0% 会让人以为检索坏了，显示归一化后的关键词分又会虚高 -->
+        <span v-if="citation.isWeb" class="sim-badge web">联网</span>
+        <!-- 相似度徽章仅对知识库笔记片段显示；联网搜索结果不展示向量相似度避免误解为本地文档 -->
         <span
-          v-if="Number(citation.similarity) > 0"
+          v-else-if="Number(citation.similarity) > 0"
           class="sim-badge"
           :class="simLevel(citation.similarity)"
         >
           {{ simPercent(citation.similarity) }}
         </span>
         <span class="src-top">
-          <RayIcon name="file-text" :size="14" />
+          <RayIcon :name="citation.isWeb ? 'globe' : 'file-text'" :size="14" />
           <span class="src-title">{{ citation.documentTitle }}</span>
         </span>
         <span class="src-body">{{ preview(citation.content) }}</span>
-        <span class="src-meta">{{ chunkLabel(citation) }}</span>
+        <span class="src-meta">{{ cardMeta(citation) }}</span>
       </button>
     </div>
 
@@ -196,6 +216,11 @@ function chunkLabel(citation) {
 .sim-badge.low {
   color: var(--text-dim);
   background: var(--hover);
+}
+
+.sim-badge.web {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .src-top {

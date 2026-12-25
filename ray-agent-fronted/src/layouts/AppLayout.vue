@@ -18,6 +18,8 @@ import { useKbStore } from '@/stores/kb'
 import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
 import { useInterviewStore } from '@/stores/interview'
+import darkCornerBg from '@/assets/dark-corner-glow.jpg'
+import lightCornerBg from '@/assets/light-corner-glow.jpg'
 
 /**
  * 应用壳层：侧边栏 + 顶栏 + 内容区
@@ -129,6 +131,11 @@ const canExportChat = computed(() =>
   ['agent', 'kb', 'doc'].includes(currentMode.value?.id) && chat.messages.length > 0,
 )
 
+/** 是否处于空会话欢迎页：深色模式下展示居中淡入插画，进入对话或其他页面后自动退居「右隅微光」 */
+const isWelcomeStage = computed(() =>
+  ['agent', 'kb'].includes(currentMode.value?.id) && chat.messages.length === 0 && !chat.loadingHistory,
+)
+
 function exportCurrentChat() {
   if (!chat.messages.length) return
   const sid = route.params.sessionId
@@ -161,6 +168,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
     />
 
     <main class="workspace">
+      <!-- 昼夜双生「右隅微光」淡入插画壁纸层：浅色午后暖纸水彩 / 深色子夜星海，欢迎页居中淡入，对话页退居右下角羽化 -->
+      <div
+        v-if="!ui.background"
+        class="corner-glow-backdrop"
+        :class="{ 'is-welcome': isWelcomeStage, 'is-dark': ui.isDark, 'is-light': !ui.isDark }"
+        aria-hidden="true"
+      >
+        <img class="corner-glow-art" :src="ui.isDark ? darkCornerBg : lightCornerBg" alt="" />
+        <div class="corner-glow-veil"></div>
+      </div>
+
       <header class="topbar" :class="{ glass: ui.background }">
         <div class="topbar-left">
           <!-- 折叠按钮放顶栏：侧边栏收起后自身不可见，放在里面就再也点不开了 -->
@@ -311,11 +329,111 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
 /* ── 工作区 ── */
 .workspace {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--bg);
+}
+
+/* ── 昼夜双生「右隅微光」淡入插画壁纸层 ── */
+.corner-glow-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition: background 320ms var(--ease);
+}
+
+.corner-glow-backdrop.is-dark {
+  background: linear-gradient(165deg, #090c14 0%, #0b0e17 55%, #0d1220 100%);
+}
+
+.corner-glow-backdrop.is-light {
+  background: linear-gradient(165deg, #faf9f5 0%, #faf8f3 58%, #f6f1e8 100%);
+}
+
+/* 对话态 / 功能页：插画退居右下角「右隅微光」，径向羽化无边界，绝不干扰正文阅读 */
+.corner-glow-art {
+  position: absolute;
+  right: -2%;
+  bottom: -2%;
+  width: min(62%, 780px);
+  height: min(78%, 680px);
+  object-fit: cover;
+  object-position: 50% 22%;
+  -webkit-mask-image: radial-gradient(ellipse 68% 74% at 68% 68%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.52) 44%, transparent 76%);
+  mask-image: radial-gradient(ellipse 68% 74% at 68% 68%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.52) 44%, transparent 76%);
+  transition: opacity 420ms var(--ease), transform 420ms var(--ease);
+}
+
+.corner-glow-backdrop.is-dark .corner-glow-art {
+  opacity: 0.30;
+  filter: saturate(0.95) brightness(0.92);
+}
+
+/* 浅色暖纸模式用 multiply 让画布白底无缝化进 #FAF9F5，对话态更克制保护炭墨黑字对比度 */
+.corner-glow-backdrop.is-light .corner-glow-art {
+  width: min(58%, 740px);
+  height: min(74%, 640px);
+  opacity: 0.24;
+  mix-blend-mode: multiply;
+  filter: saturate(0.92) contrast(0.96);
+}
+
+.corner-glow-veil {
+  position: absolute;
+  inset: 0;
+}
+
+.corner-glow-backdrop.is-dark .corner-glow-veil {
+  background:
+    radial-gradient(560px 420px at 88% 90%, rgba(125, 162, 248, 0.10), transparent 64%),
+    linear-gradient(180deg, rgba(11, 14, 23, 0.34) 0%, rgba(11, 14, 23, 0.08) 45%, rgba(11, 14, 23, 0.42) 100%);
+}
+
+.corner-glow-backdrop.is-light .corner-glow-veil {
+  background:
+    radial-gradient(540px 400px at 88% 90%, rgba(204, 120, 92, 0.06), transparent 64%),
+    linear-gradient(180deg, rgba(250, 249, 245, 0.46) 0%, rgba(250, 249, 245, 0.08) 48%, rgba(250, 249, 245, 0.36) 100%);
+}
+
+/* 欢迎页态（无消息时）：插画居中淡入全屏铺开，昼夜同构图无缝切换 */
+.corner-glow-backdrop.is-welcome .corner-glow-art {
+  right: 0;
+  bottom: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-position: 50% 22%;
+  -webkit-mask-image: radial-gradient(ellipse 78% 82% at 52% 44%, rgba(0, 0, 0, 0.95) 28%, rgba(0, 0, 0, 0.45) 68%, transparent 96%);
+  mask-image: radial-gradient(ellipse 78% 82% at 52% 44%, rgba(0, 0, 0, 0.95) 28%, rgba(0, 0, 0, 0.45) 68%, transparent 96%);
+}
+
+.corner-glow-backdrop.is-dark.is-welcome .corner-glow-art {
+  opacity: 0.44;
+  filter: saturate(0.96) brightness(0.90);
+}
+
+.corner-glow-backdrop.is-light.is-welcome .corner-glow-art {
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  filter: saturate(0.94) contrast(0.96);
+}
+
+.corner-glow-backdrop.is-dark.is-welcome .corner-glow-veil {
+  background:
+    radial-gradient(640px 460px at 50% 44%, transparent 22%, rgba(11, 14, 23, 0.56) 100%),
+    linear-gradient(180deg, rgba(11, 14, 23, 0.46) 0%, rgba(11, 14, 23, 0.14) 42%, rgba(11, 14, 23, 0.72) 100%);
+}
+
+.corner-glow-backdrop.is-light.is-welcome .corner-glow-veil {
+  background:
+    radial-gradient(640px 460px at 50% 44%, transparent 26%, rgba(250, 249, 245, 0.58) 100%),
+    linear-gradient(180deg, rgba(250, 249, 245, 0.44) 0%, rgba(250, 249, 245, 0.08) 44%, rgba(250, 249, 245, 0.74) 100%);
 }
 
 .topbar {
@@ -460,6 +578,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 }
 
 .workspace-body {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   overflow: hidden;

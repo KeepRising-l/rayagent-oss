@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.resolve(__dirname, '../dist')
-const staticDir = path.resolve(__dirname, '../../ray-agent-runtime/src/main/resources/static')
+const staticDir = path.resolve(__dirname, '../../src/main/resources/static')
 
 if (!fs.existsSync(distDir)) {
   console.error(`[sync-static] 构建产物目录不存在: ${distDir}`)

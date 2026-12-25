@@ -7,6 +7,7 @@ import { toast } from '@/composables/useToast'
 import { ATTACHMENT_ACCEPT } from '@/utils/attachments'
 import RayIcon from '@/components/ui/RayIcon.vue'
 import { scopeLabel } from '@/utils/scopeLabel'
+import { useUiStore } from '@/stores/ui'
 
 /**
  * 输入区
@@ -28,7 +29,8 @@ const props = defineProps({
   interview: Boolean,
 })
 
-const emit = defineEmits(['update:modelValue', 'send', 'stop', 'files', 'remove-attachment'])
+const emit = defineEmits(['update:modelValue', 'send', 'steer', 'stop', 'files', 'remove-attachment'])
+const ui = useUiStore()
 
 const area = ref(null)
 const composing = ref(false)
@@ -78,15 +80,24 @@ watch(
 )
 
 const canSend = computed(() => (Boolean(props.modelValue.trim()) || props.attachments.length > 0) && !props.streaming && !props.attachmentsBusy)
+const canSteer = computed(() => Boolean(props.modelValue.trim()) && props.streaming && !props.attachmentsBusy)
 
-const placeholder = computed(() =>
-  props.mode === 'kb'
+const placeholder = computed(() => {
+  if (props.streaming) return '输入内容可实时引导当前回答方向…'
+  return props.mode === 'kb'
     ? `向知识库提问（${scopeLabel(props.scopeTag)}）…`
     // 快捷键说明放在输入框下方那行，这里不重复，避免同一句话出现两次
-    : '输入你的问题…',
-)
+    : '输入你的问题…'
+})
 
 function submit() {
+  if (props.streaming) {
+    if (!canSteer.value) return
+    emit('steer', props.modelValue.trim())
+    const el = area.value
+    if (el) el.style.height = 'auto'
+    return
+  }
   if (!canSend.value) return
   emit('send', props.modelValue.trim())
   // 清空与重置高度交给父级改 modelValue，这里立即归位避免闪一下
@@ -111,7 +122,7 @@ defineExpose({ focus })
 
 <template>
   <div class="composer" @keydown.esc="uploadOpen = false">
-    <div class="composer-capsule">
+    <div class="composer-capsule" :class="{ 'is-dark': ui.isDark, 'is-light': !ui.isDark }">
       <AttachmentList :files="attachments" removable @remove="emit('remove-attachment', $event)" />
       <div class="composer-input">
         <div ref="uploadControl" class="upload-control">
@@ -149,12 +160,24 @@ defineExpose({ focus })
           </span>
 
           <span class="hint">
-            <template v-if="streaming">生成中，可中断</template>
+            <template v-if="streaming">生成中 · Enter 实时引导，或点击停止</template>
             <template v-else>Enter 发送 · Shift + Enter 换行</template>
           </span>
         </div>
 
         <div class="foot-actions">
+          <button
+            v-if="streaming"
+            type="button"
+            class="steer-btn"
+            :class="{ active: canSteer }"
+            :disabled="!canSteer"
+            aria-label="发送实时引导"
+            title="发送实时引导 (Enter)"
+            @click="submit"
+          >
+            引导
+          </button>
           <button
             v-if="streaming"
             type="button"
@@ -202,13 +225,25 @@ defineExpose({ focus })
   padding: 12px 14px 10px 18px;
   border-radius: var(--radius-xl);
   background: var(--input-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-2);
   box-shadow: var(--shadow-lv1);
   transition: border-color var(--fast), box-shadow var(--fast), background var(--fast);
 }
 
+.composer-capsule.is-light {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+}
+
+.composer-capsule.is-dark {
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
 .composer-capsule:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
   box-shadow: var(--composer-glow);
   background: var(--panel-bg);
 }
@@ -337,6 +372,37 @@ defineExpose({ focus })
 .send-btn.stop:hover {
   background: color-mix(in srgb, var(--danger) 28%, transparent);
   transform: scale(1.05);
+}
+
+.steer-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-3);
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--fast);
+  flex: none;
+}
+
+.steer-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.steer-btn.active:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.steer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .composer-disclaimer {

@@ -59,8 +59,8 @@ public class LlmClient {
                      @Value("${llm.api-key:}") String apiKey,
                      @Value("${llm.model:deepseek-chat}") String model,
                      @Value("${llm.temperature:0.5}") double defaultTemperature,
-                     @Value("${llm.max-tokens:2048}") int maxTokens,
-                     @Value("${llm.timeout-seconds:90}") int timeoutSeconds) {
+                     @Value("${llm.max-tokens:8192}") int maxTokens,
+                     @Value("${llm.timeout-seconds:120}") int timeoutSeconds) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.model = model;
@@ -100,19 +100,21 @@ public class LlmClient {
         if (token.isCancelled()) {
             return new StreamResult("", List.of(), "cancelled");
         }
-        ensureConfigured();
-        String endpoint = normalizeChatEndpoint(baseUrl);
-        String requestBody = buildRequestBody(systemPrompt, messages, tools, temperature, true);
+        ResolvedConfig config = resolveConfig();
+        ensureConfigured(config);
+        String endpoint = normalizeChatEndpoint(config.baseUrl());
+        String requestBody = buildRequestBody(systemPrompt, messages, tools, temperature, true, config.model());
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey.trim())
+                .header("Authorization", "Bearer " + config.apiKey().trim())
                 .timeout(Duration.ofSeconds(Math.max(10, timeoutSeconds)))
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
 
         StringBuilder fullContent = new StringBuilder();
+        StringBuilder reasoningContent = new StringBuilder();
         // 为什么要按 index 用 Map<Integer, ToolCallAccumulator> 攒碎片？
         // OpenAI 流式返回工具调用时，第 1 个 chunk 给 id 和函数名，后续十几个 chunk 每次只吐几个字符的 arguments JSON 片段；
         // 且模型单轮可能同时发起多个工具调用（index=0, index=1），必须按 index 分别累加，流结束才是合法 JSON。
@@ -152,6 +154,12 @@ public class LlmClient {
                     }
 
                     JsonNode root = objectMapper.readTree(data);
+                    JsonNode errNode = root.path("error");
+                    if (errNode.isObject() && !errNode.isEmpty()) {
+                        String errMsg = errNode.path("message").asText(errNode.toString());
+                        log.warn("[LLM] 上游 SSE 流返回错误帧: {}", errMsg);
+                        throw new BizException(502, "大模型上游返回错误：" + errMsg);
+                    }
                     JsonNode usageNode = root.path("usage");
                     if (usageNode.isObject() && !usageNode.isEmpty()) {
                         int promptT = usageNode.path("prompt_tokens").asInt(0);
@@ -170,6 +178,10 @@ public class LlmClient {
                     }
 
                     JsonNode delta = choice.path("delta");
+                    String reasoningDelta = delta.path("reasoning_content").asText("");
+                    if (!reasoningDelta.isEmpty()) {
+                        reasoningContent.append(reasoningDelta);
+                    }
                     // 1. 普通回答文本增量：边读边往外推，实现前端打字机效果
                     String contentDelta = delta.path("content").asText("");
                     if (!contentDelta.isEmpty()) {
@@ -224,6 +236,13 @@ public class LlmClient {
             String callId = (acc.id == null || acc.id.isBlank()) ? "call_" + System.nanoTime() : acc.id;
             toolCalls.add(new LlmMessage.ToolCall(callId, acc.name, args));
         }
+        if (fullContent.isEmpty() && toolCalls.isEmpty() && !token.isCancelled()) {
+            log.warn("[LLM] 模型流式调用结束但正文为空 model={} finishReason={} reasoningChars={}",
+                    config.model(), finishReason, reasoningContent.length());
+            if ("length".equalsIgnoreCase(finishReason) && !reasoningContent.isEmpty()) {
+                throw new BizException(502, "模型思考过程已耗尽本次输出长度上限（max_tokens=" + maxTokens + "），请重试或适当调大 LLM_MAX_TOKENS");
+            }
+        }
         if (usage == null) {
             usage = estimateUsage(systemPrompt, messages, fullContent.toString());
         }
@@ -234,13 +253,14 @@ public class LlmClient {
      * 非流式同步短调用（供多轮查询改写等轻量前置步骤使用）。
      */
     public String chat(String systemPrompt, List<LlmMessage> messages) {
-        ensureConfigured();
-        String endpoint = normalizeChatEndpoint(baseUrl);
-        String requestBody = buildRequestBody(systemPrompt, messages, List.of(), 0.1, false);
+        ResolvedConfig config = resolveConfig();
+        ensureConfigured(config);
+        String endpoint = normalizeChatEndpoint(config.baseUrl());
+        String requestBody = buildRequestBody(systemPrompt, messages, List.of(), 0.1, false, config.model());
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey.trim())
+                .header("Authorization", "Bearer " + config.apiKey().trim())
                 .timeout(Duration.ofSeconds(20))
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
@@ -263,9 +283,14 @@ public class LlmClient {
 
     String buildRequestBody(String systemPrompt, List<LlmMessage> messages,
                             List<ToolSpec> tools, double temperature, boolean stream) {
+        return buildRequestBody(systemPrompt, messages, tools, temperature, stream, model);
+    }
+
+    String buildRequestBody(String systemPrompt, List<LlmMessage> messages,
+                            List<ToolSpec> tools, double temperature, boolean stream, String modelName) {
         try {
             ObjectNode root = objectMapper.createObjectNode();
-            root.put("model", model.trim());
+            root.put("model", modelName.trim());
             root.put("temperature", temperature);
             root.put("max_tokens", maxTokens);
             root.put("stream", stream);
@@ -327,7 +352,7 @@ public class LlmClient {
     /**
      * 兼容各家厂商不同的 baseUrl 填法（如 https://api.deepseek.com 或 https://api.siliconflow.cn/v1）。
      */
-    static String normalizeChatEndpoint(String rawBaseUrl) {
+    public static String normalizeChatEndpoint(String rawBaseUrl) {
         if (rawBaseUrl == null || rawBaseUrl.isBlank()) {
             throw new BizException(500, "未配置大模型地址 llm.base-url");
         }
@@ -341,9 +366,22 @@ public class LlmClient {
         return url + "/chat/completions";
     }
 
-    private void ensureConfigured() {
-        if (apiKey == null || apiKey.isBlank() || model == null || model.isBlank()) {
-            throw new BizException(400, "请先在 application-local.yml 或环境变量中配置 LLM_API_KEY 与 LLM_MODEL");
+    private record ResolvedConfig(String baseUrl, String apiKey, String model) {
+    }
+
+    /** 优先用当前线程绑定的用户自带模型（BYOK），没有则回退到平台默认配置 */
+    private ResolvedConfig resolveConfig() {
+        LlmRuntimeContext.Override override = LlmRuntimeContext.get();
+        if (override != null && override.complete()) {
+            return new ResolvedConfig(override.baseUrl(), override.apiKey(), override.model());
+        }
+        return new ResolvedConfig(baseUrl, apiKey, model);
+    }
+
+    private void ensureConfigured(ResolvedConfig config) {
+        if (config.apiKey() == null || config.apiKey().isBlank()
+                || config.model() == null || config.model().isBlank()) {
+            throw new BizException(400, "请先在设置页配置个人模型服务，或在环境变量中配置 LLM_API_KEY 与 LLM_MODEL");
         }
     }
 

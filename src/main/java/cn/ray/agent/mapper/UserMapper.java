@@ -13,6 +13,13 @@ public interface UserMapper {
 
     SysUser findByAccount(@Param("account") String account);
 
+    SysUser findLlmConfigById(@Param("id") Long id);
+
+    int updateLlmConfig(@Param("id") Long id,
+                        @Param("baseUrl") String baseUrl,
+                        @Param("apiKey") String apiKey,
+                        @Param("model") String model);
+
     int insertToken(@Param("tokenHash") String tokenHash,
                     @Param("userId") Long userId,
                     @Param("expiresAt") LocalDateTime expiresAt);

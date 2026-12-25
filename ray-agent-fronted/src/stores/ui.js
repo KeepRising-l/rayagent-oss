@@ -115,7 +115,7 @@ export const useUiStore = defineStore('ui', {
     syncThemeColor() {
       try {
         const meta = document.querySelector('meta[name="theme-color"]')
-        if (meta) meta.setAttribute('content', this.theme === 'dark' ? '#191816' : '#faf9f5')
+        if (meta) meta.setAttribute('content', this.theme === 'dark' ? '#0b0e17' : '#faf9f5')
       } catch (e) { /* 老浏览器忽略 */ }
     },
 

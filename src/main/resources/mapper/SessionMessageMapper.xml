@@ -4,18 +4,22 @@
 <mapper namespace="cn.ray.agent.mapper.SessionMessageMapper">
 
     <insert id="insertSession" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO chat_session (user_id, mode, title, scope_tag, status)
-        VALUES (#{userId}, #{mode}, #{title}, #{scopeTag}, #{status})
+        INSERT INTO chat_session (user_id, mode, title, scope_tag, source_channel, selected_text, source_url, review_status, status)
+        VALUES (#{userId}, #{mode}, #{title}, #{scopeTag},
+                COALESCE(#{sourceChannel}, 'WEB'), #{selectedText}, #{sourceUrl},
+                COALESCE(#{reviewStatus}, 'PENDING'), #{status})
     </insert>
 
     <select id="findSessionByIdAndUserId" resultType="cn.ray.agent.entity.ChatSession">
-        SELECT id, user_id, mode, title, scope_tag, status, created_at, updated_at
+        SELECT id, user_id, mode, title, scope_tag, source_channel, selected_text, source_url, review_status,
+               status, created_at, updated_at
         FROM chat_session
         WHERE id = #{id} AND user_id = #{userId} AND status != 'DELETED'
     </select>
 
     <select id="listSessionsByUser" resultType="cn.ray.agent.entity.ChatSession">
-        SELECT id, user_id, mode, title, scope_tag, status, created_at, updated_at
+        SELECT id, user_id, mode, title, scope_tag, source_channel, selected_text, source_url, review_status,
+               status, created_at, updated_at
         FROM chat_session
         WHERE user_id = #{userId}
           AND status != 'DELETED'
@@ -71,5 +75,34 @@
         ORDER BY id DESC
         LIMIT #{limit}
     </select>
+
+    <select id="listPendingReviewSessions" resultType="cn.ray.agent.entity.ChatSession">
+        SELECT id, user_id, mode, title, scope_tag, source_channel, selected_text, source_url, review_status,
+               status, created_at, updated_at
+        FROM chat_session
+        WHERE user_id = #{userId}
+          AND status != 'DELETED'
+          AND review_status = 'PENDING'
+        ORDER BY created_at ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listUsersWithPendingReviewSessions" resultType="long">
+        SELECT DISTINCT user_id
+        FROM chat_session
+        WHERE status != 'DELETED'
+          AND review_status = 'PENDING'
+        LIMIT #{limit}
+    </select>
+
+    <update id="updateReviewStatus">
+        UPDATE chat_session
+        SET review_status = #{reviewStatus}, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId}
+          AND id IN
+          <foreach collection="sessionIds" item="sid" open="(" separator="," close=")">
+              #{sid}
+          </foreach>
+    </update>
 
 </mapper>

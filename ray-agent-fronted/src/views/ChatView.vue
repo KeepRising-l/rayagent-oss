@@ -377,6 +377,15 @@ function onStop() {
   chat.stop()
 }
 
+async function onSteer(text) {
+  const clean = String(text || '').trim()
+  if (!clean) return
+  const targetId = sessionId.value
+  draft.value = ''
+  await chat.steer(clean, { sessionId: targetId })
+  composerRef.value?.focus()
+}
+
 /** 重试失败的回答：移除失败的问答对，用原问题重新发送 */
 function onRetryMessage(message) {
   if (chat.streaming) return
@@ -613,6 +622,7 @@ onBeforeUnmount(() => {
       @files="onFiles"
       @remove-attachment="removeAttachment"
       @send="onSend"
+      @steer="onSteer"
       @stop="onStop"
     />
 

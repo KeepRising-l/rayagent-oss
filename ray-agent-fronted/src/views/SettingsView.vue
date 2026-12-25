@@ -6,14 +6,10 @@ import { authApi } from '@/api/auth'
 import RayButton from '@/components/ui/RayButton.vue'
 import RayCheckbox from '@/components/ui/RayCheckbox.vue'
 import RayInput from '@/components/ui/RayInput.vue'
-import MemoryPanel from '@/components/settings/MemoryPanel.vue'
-import AssistantProfileSettings from '@/components/settings/AssistantProfileSettings.vue'
-import UserAvatar from '@/components/ui/UserAvatar.vue'
 import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import { useLlmStore } from '@/stores/llm'
 import { useUiStore } from '@/stores/ui'
-import { AVATAR_PRESETS, avatarPreset } from '@/utils/avatars'
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/utils/password'
 
 const auth = useAuthStore()
@@ -39,6 +35,7 @@ const loadingModels = ref(false)
 
 /** 厂商预设：点一下填 URL + 模型名建议 */
 const LLM_PRESETS = [
+  { name: 'RayAPI', url: 'https://magpie.rayagent.cloud/v1', model: 'auto/deepseek-v4.1-flash' },
   { name: 'DeepSeek 官方', url: 'https://api.deepseek.com', model: 'deepseek-chat' },
   { name: 'OpenAI 官方', url: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
   { name: '智谱 GLM', url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
@@ -163,43 +160,6 @@ async function testLlmConfig() {
 onMounted(loadLlmConfig)
 
 const ROLE_LABEL = { ADMIN: '管理员', USER: '普通用户' }
-
-/* ── 用户头像：上传自定义图片或选择预设 ── */
-const savingAvatar = ref(false)
-const userAvatarInput = ref(null)
-async function uploadUserAvatar(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file || savingAvatar.value) return
-  if (!/\.(png|jpe?g|gif)$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024) {
-    toast.error('请选择不超过5MB的PNG、JPEG或GIF图片'); return
-  }
-  savingAvatar.value = true
-  try { await auth.uploadAvatar(file); toast.success('你的头像已更新') }
-  catch(error) { toast.error(error.message || '头像上传失败') }
-  finally { savingAvatar.value = false }
-}
-
-const initialLetter = computed(() =>
-  (auth.user?.nickname || auth.user?.username || 'U').slice(0, 1).toUpperCase(),
-)
-
-function isSelected(preset) {
-  return (auth.user?.avatar || '') === preset.id
-}
-
-async function pickAvatar(preset) {
-  if (savingAvatar.value || isSelected(preset)) return
-  savingAvatar.value = true
-  try {
-    await auth.selectAvatarPreset(preset.id)
-    toast.success(`头像已换成「${preset.name}」`)
-  } catch (error) {
-    toast.error(error?.message || '头像保存失败')
-  } finally {
-    savingAvatar.value = false
-  }
-}
 
 /* ── 昵称：默认纯文字展示，点「更换」才进入无边框编辑态 ── */
 const editingNickname = ref(false)
@@ -348,7 +308,6 @@ onBeforeUnmount(() => clearInterval(cooldownTimer))
 
 <template>
   <div class="settings">
-    <AssistantProfileSettings />
     <section class="card glass">
       <h2 class="card-title">账号资料</h2>
 
@@ -357,39 +316,6 @@ onBeforeUnmount(() => clearInterval(cooldownTimer))
         <div><dt>角色</dt><dd>{{ ROLE_LABEL[auth.user?.role] || '—' }}</dd></div>
         <div><dt>用户 ID</dt><dd>{{ auth.user?.userId ?? '—' }}</dd></div>
       </dl>
-
-      <div class="row">
-        <div class="row-label">
-          <span>头像</span>
-          <small>上传自己的图片，或选择一个色块头像</small>
-        </div>
-        <div class="user-avatar-controls">
-          <div class="user-avatar-upload">
-            <UserAvatar :size="48" />
-            <RayButton size="sm" :loading="savingAvatar" @click="userAvatarInput?.click()">上传自定义头像</RayButton>
-            <input ref="userAvatarInput" class="user-avatar-input" type="file" accept=".png,.jpg,.jpeg,.gif" aria-label="选择我的头像图片" @change="uploadUserAvatar" />
-          </div>
-          <p class="hint-line">PNG、JPEG或GIF，最大5MB，自动裁为方形；GIF使用第一帧。选择下方色块可恢复预设头像。</p>
-          <p v-if="auth.avatarError" class="hint-line" role="alert">{{ auth.avatarError }} <button type="button" @click="auth.loadAvatar({force:true})">重试加载</button></p>
-        <div class="avatar-picker" role="radiogroup" aria-label="选择头像">
-          <button
-            v-for="preset in AVATAR_PRESETS"
-            :key="preset.id"
-            type="button"
-            class="avatar-option"
-            role="radio"
-            :aria-checked="isSelected(preset) ? 'true' : 'false'"
-            :class="{ active: isSelected(preset) }"
-            :disabled="savingAvatar"
-            :style="{ background: preset.css }"
-            :title="preset.name"
-            @click="pickAvatar(preset)"
-          >
-            {{ initialLetter }}
-          </button>
-        </div>
-        </div>
-      </div>
 
       <div class="row">
         <div class="row-label">
@@ -590,10 +516,6 @@ onBeforeUnmount(() => clearInterval(cooldownTimer))
           清除个人配置
         </RayButton>
       </div>
-    </section>
-
-    <section v-if="!auth.isAdmin" class="card glass">
-      <MemoryPanel />
     </section>
 
     <section class="card glass">

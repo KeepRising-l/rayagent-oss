@@ -16,6 +16,21 @@
         LIMIT 1
     </select>
 
+    <select id="findLlmConfigById" resultType="cn.ray.agent.entity.SysUser">
+        SELECT id, llm_base_url, llm_api_key, llm_model
+        FROM sys_user
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateLlmConfig">
+        UPDATE sys_user
+        SET llm_base_url = #{baseUrl},
+            llm_api_key = #{apiKey},
+            llm_model = #{model},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
     <insert id="insertToken">
         INSERT INTO login_token (token_hash, user_id, expires_at)
         VALUES (#{tokenHash}, #{userId}, #{expiresAt})

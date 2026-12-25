@@ -576,24 +576,24 @@ onBeforeUnmount(() => {
 /* ── Claude / Anthropic 暖宣纸编辑美学局部令牌 ── */
 .landing {
   --c-bg: #faf9f5;
-  --c-surface: #f3f1ea;
-  --c-card: #ffffff;
-  --c-card-sub: #f8f7f2;
+  --c-surface: #efe9de;
+  --c-card: #fcfaf6;
+  --c-card-sub: #f4efe6;
   --c-border: rgba(20, 20, 19, 0.10);
   --c-border-strong: rgba(20, 20, 19, 0.20);
   --c-ink: #141413;
-  --c-text: #3d3c38;
-  --c-dim: #73706a;
-  --c-terra: #d97757;
-  --c-terra-hover: #c46243;
-  --c-terra-soft: rgba(217, 119, 87, 0.11);
+  --c-text: #44423d;
+  --c-dim: #78746c;
+  --c-terra: #cc785c;
+  --c-terra-hover: #b66347;
+  --c-terra-soft: rgba(204, 120, 92, 0.12);
   --c-ok: #2c6a4a;
   --c-ok-soft: rgba(44, 106, 74, 0.10);
   --c-warn: #9b5916;
   --c-warn-soft: rgba(155, 89, 22, 0.10);
-  --c-btn-bg: #141413;
+  --c-btn-bg: #cc785c;
   --c-btn-fg: #faf9f5;
-  --c-btn-hover: #2c2b28;
+  --c-btn-hover: #b66347;
   --serif: Georgia, "STZhongsong", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "PingFang SC", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 
@@ -608,25 +608,29 @@ onBeforeUnmount(() => {
 }
 
 .landing.is-dark {
-  --c-bg: #191816;
-  --c-surface: #21201d;
-  --c-card: #262522;
-  --c-card-sub: #1e1d1a;
-  --c-border: rgba(242, 240, 234, 0.11);
-  --c-border-strong: rgba(242, 240, 234, 0.22);
-  --c-ink: #f2f0ea;
-  --c-text: #c2beb4;
-  --c-dim: #8c887f;
-  --c-terra: #e08567;
-  --c-terra-hover: #eb977b;
-  --c-terra-soft: rgba(224, 133, 103, 0.14);
-  --c-ok: #64b386;
-  --c-ok-soft: rgba(100, 179, 134, 0.12);
-  --c-warn: #dfa055;
-  --c-warn-soft: rgba(223, 160, 85, 0.12);
-  --c-btn-bg: #f2f0ea;
-  --c-btn-fg: #141413;
-  --c-btn-hover: #ffffff;
+  --c-bg: #0b0e17;
+  --c-surface: #121726;
+  --c-card: rgba(18, 24, 40, 0.86);
+  --c-card-sub: #101524;
+  --c-border: rgba(148, 163, 184, 0.14);
+  --c-border-strong: rgba(148, 163, 184, 0.28);
+  --c-ink: #e8ecf5;
+  --c-text: #a2adc4;
+  --c-dim: #6e7a94;
+  --c-terra: #7da2f8;
+  --c-terra-hover: #9bb8ff;
+  --c-terra-soft: rgba(125, 162, 248, 0.15);
+  --c-ok: #5fd4a3;
+  --c-ok-soft: rgba(95, 212, 163, 0.13);
+  --c-warn: #f0b86e;
+  --c-warn-soft: rgba(240, 184, 110, 0.13);
+  --c-btn-bg: #7da2f8;
+  --c-btn-fg: #080c16;
+  --c-btn-hover: #9bb8ff;
+  background:
+    radial-gradient(680px 480px at 92% 94%, rgba(140, 186, 255, 0.14), transparent 64%),
+    radial-gradient(760px 520px at 80% 82%, rgba(102, 134, 240, 0.10), transparent 66%),
+    var(--c-bg);
 }
 
 .mono {

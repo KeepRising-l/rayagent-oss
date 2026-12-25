@@ -8,8 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -24,7 +23,7 @@ import java.io.IOException;
  */
 @Slf4j
 @Component
-@ConditionalOnBean(ConnectionFactory.class)
+@ConditionalOnProperty(name = "ray.rabbitmq.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class IngestionMqListener {
 

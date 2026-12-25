@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RayAgent · 伴学与知识库侧边栏</title>
+    <style>
+      :root {
+        --bg: #FAF9F5;
+        --bg-soft: #F4F2EA;
+        --bg-card: #FFFFFF;
+        --border: #D6D1C4;
+        --border-soft: #E5E1D6;
+        --ink: #1E1D1A;
+        --ink-muted: #5E5B52;
+        --ink-faint: #8E8A7E;
+        --accent: #D97757;
+        --accent-dark: #9C4326;
+        --accent-bg: rgba(217, 119, 87, 0.11);
+        --ok: #2E7D52;
+        --err: #C44536;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 13.5px;
+        line-height: 1.62;
+      }
+      .root { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+      .topbar {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--border-soft);
+        background: var(--bg-soft);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .brand { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+      .brand-mark {
+        width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #FFF;
+        display: grid; place-items: center; font-size: 12px;
+      }
+      .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); cursor: pointer; }
+      .status-dot.ok { background: var(--ok); }
+      .status-dot.err { background: var(--err); }
+      .top-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .btn-mini {
+        height: 25px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--border);
+        background: var(--bg-card); color: var(--ink-muted); font-family: inherit; font-size: 11.5px;
+        cursor: pointer; white-space: nowrap;
+      }
+      .btn-mini:hover { border-color: var(--accent); color: var(--ink); }
+      .btn-mini.accent { background: var(--accent-bg); border-color: rgba(217, 119, 87, 0.35); color: var(--accent-dark); }
+
+      .mode-bar {
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--border-soft);
+        background: #F7F5EE;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .seg-group { display: inline-flex; background: #EAE6DA; padding: 2px; border-radius: 8px; gap: 2px; }
+      .seg-btn {
+        border: none; background: transparent; color: var(--ink-muted); font-family: inherit;
+        font-size: 11.5px; padding: 3px 9px; border-radius: 6px; cursor: pointer;
+      }
+      .seg-btn.active { background: #FFF; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+      .tag-select {
+        border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px;
+        background: #FFF; color: var(--ink-muted); font-size: 11.5px; max-width: 120px;
+      }
+
+      .panel-box {
+        display: none;
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--border-soft);
+        background: #F7F5EE;
+        flex-direction: column;
+        gap: 7px;
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+      .panel-box.open { display: flex; }
+      .field-row { display: flex; align-items: center; gap: 6px; }
+      .field-row label { width: 52px; color: var(--ink-muted); font-size: 11.5px; flex-shrink: 0; }
+      .field-row input {
+        flex: 1; border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px;
+        background: #FFF; color: var(--ink); font-size: 12px; outline: none;
+      }
+      .field-row input:focus { border-color: var(--accent); }
+      .auth-status { font-size: 11.5px; color: var(--ink-muted); display: flex; justify-content: space-between; align-items: center; }
+
+      .toast-bar {
+        display: none; padding: 6px 10px; font-size: 12px; background: var(--accent-bg);
+        color: var(--accent-dark); border-bottom: 1px solid rgba(217, 119, 87, 0.3); flex-shrink: 0;
+      }
+      .toast-bar.visible { display: block; }
+
+      .chat-list {
+        flex: 1; overflow-y: auto; padding: 14px 12px;
+        display: flex; flex-direction: column; gap: 14px;
+      }
+      .empty-hint { margin-top: 8vh; text-align: center; color: var(--ink-muted); padding: 0 10px; }
+      .empty-hint h2 { font-family: Georgia, "Noto Serif SC", serif; font-size: 17px; color: var(--ink); margin-bottom: 6px; }
+      .empty-hint p { font-size: 12.5px; color: var(--ink-faint); }
+
+      .msg-user-wrap { display: flex; justify-content: flex-end; }
+      .msg-user {
+        max-width: 90%; background: #EFECE3; border: 1px solid var(--border-soft);
+        border-radius: 14px 14px 4px 14px; padding: 9px 12px; font-size: 13px;
+        white-space: pre-wrap; word-break: break-word;
+      }
+      .quote-box {
+        border-left: 2px solid var(--accent); background: rgba(255,255,255,0.75);
+        padding: 4px 8px; margin-bottom: 6px; border-radius: 0 6px 6px 0;
+        font-size: 11.8px; color: var(--ink-muted); max-height: 84px; overflow-y: auto;
+      }
+
+      .msg-ai { display: flex; flex-direction: column; gap: 7px; }
+      .tool-stack { display: flex; flex-wrap: wrap; gap: 4px; }
+      .tool-pill {
+        display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 7px;
+        background: #FFF; border: 1px solid var(--border-soft); font-size: 11.5px; color: var(--ink-muted);
+      }
+      .tool-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+      .tool-dot.done { background: var(--ok); }
+      .md-content { font-size: 13.5px; line-height: 1.66; word-break: break-word; }
+      .md-content p { margin-bottom: 8px; }
+      .md-content p:last-child { margin-bottom: 0; }
+      .md-content h1, .md-content h2, .md-content h3 { font-family: Georgia, "Noto Serif SC", serif; margin: 10px 0 4px; }
+      .md-content ul, .md-content ol { padding-left: 18px; margin: 4px 0 8px; }
+      .md-content code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; background: #F3F0E7; padding: 1px 4px; border-radius: 4px; }
+      .md-content pre { background: #1E1D1B; color: #F2EFE7; padding: 9px 11px; border-radius: 8px; overflow-x: auto; margin: 8px 0; font-size: 11.8px; }
+      .md-content pre code { background: transparent; padding: 0; color: inherit; }
+
+      .wiki-bar, .cited-bar { display: flex; flex-wrap: wrap; gap: 5px; }
+      .wiki-chip {
+        font-size: 11.5px; padding: 2px 8px; border-radius: 999px;
+        background: rgba(46, 125, 82, 0.1); border: 1px solid rgba(46, 125, 82, 0.3);
+        color: #1F5D3B; cursor: pointer;
+      }
+      .cited-card {
+        width: 100%; border: 1px solid var(--border-soft); border-radius: 8px; background: #FFF;
+        padding: 6px 8px; font-size: 11.8px; color: var(--ink-muted);
+      }
+      .cited-card a { color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+      .cited-card a:hover { text-decoration: underline; }
+      .cited-snippet { margin-top: 3px; color: var(--ink-faint); font-size: 11.3px; max-height: 54px; overflow: hidden; }
+      .err-box { padding: 7px 10px; border-radius: 8px; background: rgba(196,69,54,0.1); color: var(--err); font-size: 12px; }
+      .meta-footer { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--ink-faint); }
+
+      .composer-wrap { padding: 8px 10px 10px; border-top: 1px solid var(--border-soft); background: var(--bg); flex-shrink: 0; }
+      .selection-card {
+        display: none; margin-bottom: 8px; padding: 7px 9px; border-radius: 9px;
+        background: #F4F1E8; border: 1px solid rgba(217, 119, 87, 0.3); font-size: 12px;
+      }
+      .selection-card.visible { display: block; }
+      .selection-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; color: var(--accent); font-weight: 600; font-size: 11px; }
+      .selection-text { color: var(--ink-muted); max-height: 70px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+      .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+      .quick-chip {
+        border: 1px solid var(--border); background: #FFF; color: var(--ink-muted);
+        font-family: inherit; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; cursor: pointer;
+      }
+      .quick-chip:hover { border-color: var(--accent); color: var(--accent); }
+      .composer { background: #FFF; border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+      .composer:focus-within { border-color: var(--accent); }
+      .composer textarea {
+        width: 100%; border: none; outline: none; resize: none; font-family: inherit;
+        font-size: 13.5px; line-height: 1.5; max-height: 120px; background: transparent; color: var(--ink);
+      }
+      .composer-bar { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
+      .hint { font-size: 11px; color: var(--ink-faint); }
+      .send-btn {
+        height: 28px; padding: 0 11px; border: none; border-radius: 7px;
+        background: var(--accent); color: #FFF; font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+      }
+      .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .stop-btn {
+        display: none; height: 28px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border);
+        background: #FFF; color: var(--ink); font-family: inherit; font-size: 12px; cursor: pointer;
+      }
+      .stop-btn.visible { display: inline-block; }
+    </style>
+  </head>
+  <body>
+    <div class="root">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">✦</span>
+          <span>RayAgent</span>
+          <span class="status-dot" id="statusDot" title="点击检测后端与登录状态"></span>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="btn-mini" id="newBtn" title="开启新会话">+ 新会话</button>
+          <button type="button" class="btn-mini" id="clipBtn" title="一键剪藏当前网页或划选内容入库">📥 剪藏</button>
+          <button type="button" class="btn-mini accent" id="reviewBtn" title="触发后台异步复盘并更新 Wiki">⚡ 复盘</button>
+          <button type="button" class="btn-mini" id="dashboardBtn" title="打开 RayAgent 工作台">↗ 工作台</button>
+          <button type="button" class="btn-mini" id="settingsBtn" title="后端地址与账号登录">⚙</button>
+        </div>
+      </header>
+
+      <div class="mode-bar">
+        <div class="seg-group" id="modeGroup">
+          <button type="button" class="seg-btn active" data-mode="agent">Agent 联网+库</button>
+          <button type="button" class="seg-btn" data-mode="kb">知识库 RAG</button>
+        </div>
+        <select class="tag-select" id="scopeTagSelect" title="按知识库标签过滤">
+          <option value="ALL">全部标签</option>
+        </select>
+      </div>
+
+      <div class="panel-box" id="clipPanel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>📥 剪藏到 RayAgent 知识库</strong>
+          <button type="button" class="btn-mini" id="closeClipBtn">✕</button>
+        </div>
+        <div class="field-row">
+          <label>标题</label>
+          <input id="clipTitleInput" placeholder="自动识别网页标题" />
+        </div>
+        <div class="field-row">
+          <label>标签</label>
+          <input id="clipTagInput" placeholder="如 web-clip / redis / jvm" value="web-clip" />
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-mini accent" id="clipSelectionBtn">剪藏已划选内容</button>
+          <button type="button" class="btn-mini accent" id="clipPageBtn">剪藏当前网页正文</button>
+        </div>
+      </div>
+
+      <div class="panel-box" id="settingsBar">
+        <div class="field-row">
+          <label>API</label>
+          <input id="apiBaseInput" value="http://localhost:9090" />
+        </div>
+        <div class="field-row">
+          <label>工作台</label>
+          <input id="webBaseInput" value="http://localhost:5173" />
+        </div>
+        <div class="field-row">
+          <label>账号</label>
+          <input id="accountInput" placeholder="用户名或邮箱" />
+        </div>
+        <div class="field-row">
+          <label>密码</label>
+          <input id="passwordInput" type="password" placeholder="登录密码（免登模式可留空）" />
+        </div>
+        <div class="auth-status">
+          <span id="authStateText">未登录</span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn-mini" id="logoutBtn" style="display:none;">退出</button>
+            <button type="button" class="btn-mini accent" id="loginBtn">登录并保存</button>
+            <button type="button" class="btn-mini" id="saveSettingsBtn">仅保存地址</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast-bar" id="toastBar"></div>
+
+      <main class="chat-list" id="chatList">
+        <div class="empty-hint" id="emptyHint">
+          <h2>划词伴学 · 网页剪藏 · 自进化 Wiki</h2>
+          <p>在任意网页划选文字或代码即可随身查私有知识库与联网 Agent，或点击「📥 剪藏」直接沉淀入库。</p>
+        </div>
+      </main>
+
+      <footer class="composer-wrap">
+        <div class="selection-card" id="selectionCard">
+          <div class="selection-head">
+            <span>已捕获划选原文</span>
+            <button type="button" class="btn-mini" id="clearSelectionBtn" style="height:20px;">✕ 清除</button>
+          </div>
+          <div class="selection-text" id="selectionPreview"></div>
+          <div class="quick-chips">
+            <button type="button" class="quick-chip" data-q="查一下我知识库和历史 Wiki 里有没有相关内容，结合当前原文帮我讲透">查我知识库</button>
+            <button type="button" class="quick-chip" data-q="用大白话讲透这段内容的核心原理和易错点">讲透原理</button>
+            <button type="button" class="quick-chip" data-q="结合最新官方文档与实际工程场景举个实战例子">联网举实战例</button>
+            <button type="button" class="quick-chip" data-q="翻译成中文并解释关键术语">翻译术语</button>
+          </div>
+        </div>
+        <div class="composer">
+          <textarea id="questionInput" rows="2" placeholder="输入问题直接提问或追问（Enter 发送）..."></textarea>
+          <div class="composer-bar">
+            <span class="hint" id="sessionHint">新会话</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="stop-btn" id="stopBtn">停止</button>
+              <button type="button" class="send-btn" id="sendBtn">发送 ↑</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

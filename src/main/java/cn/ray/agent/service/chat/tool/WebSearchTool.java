@@ -34,7 +34,7 @@ public class WebSearchTool implements AgentTool {
 
     @Override
     public String description() {
-        return "搜索互联网上的实时或公开信息（如最新技术动态、新闻、官方文档事实）。返回网页标题、URL 与摘要。";
+        return "搜索互联网上的实时网页信息与公开图片（如最新技术动态、新闻、官方文档、实景照片/配图）。返回网页标题、URL、摘要以及真实可用的公开图片直链列表（images）。";
     }
 
     @Override
@@ -43,7 +43,8 @@ public class WebSearchTool implements AgentTool {
                 "type", "object",
                 "properties", Map.of(
                         "query", Map.of("type", "string", "description", "搜索关键词"),
-                        "numResults", Map.of("type", "integer", "description", "返回条数（1~5）", "default", 5)
+                        "numResults", Map.of("type", "integer", "description", "返回网页条数（1~5）", "default", 5),
+                        "includeImages", Map.of("type", "boolean", "description", "是否同时搜集公开图片直链，默认 true", "default", true)
                 ),
                 "required", List.of("query")
         );
@@ -62,9 +63,22 @@ public class WebSearchTool implements AgentTool {
             if (args.get("numResults") instanceof Number n && n.intValue() > 0) {
                 numResults = Math.min(5, n.intValue());
             }
+            boolean includeImages = !(args.get("includeImages") instanceof Boolean b && !b);
 
-            List<TavilyClient.SearchHit> hits = tavilyClient.search(query, numResults);
+            TavilyClient.SearchResponse searchResp = tavilyClient.searchWithImages(query, numResults, includeImages);
+            List<TavilyClient.SearchHit> hits;
+            List<TavilyClient.SearchImage> images;
+            if (searchResp != null) {
+                hits = searchResp.hits() == null ? List.of() : searchResp.hits();
+                images = searchResp.images() == null ? List.of() : searchResp.images();
+            } else {
+                // 兼容仅 Mock 了旧版 search(query, numResults) 的单元测试
+                hits = tavilyClient.search(query, numResults);
+                images = List.of();
+            }
+
             List<Map<String, Object>> modelItems = new ArrayList<>();
+            List<Map<String, Object>> modelImages = new ArrayList<>();
             List<LlmMessage.CitationItem> citations = new ArrayList<>();
 
             int idx = 1;
@@ -90,11 +104,26 @@ public class WebSearchTool implements AgentTool {
                         .build());
             }
 
-            String json = objectMapper.writeValueAsString(Map.of(
-                    "available", true,
-                    "query", query,
-                    "results", modelItems
-            ));
+            for (TavilyClient.SearchImage img : images) {
+                if (img.url() == null || img.url().isBlank()) {
+                    continue;
+                }
+                Map<String, Object> imgItem = new LinkedHashMap<>();
+                imgItem.put("url", img.url());
+                imgItem.put("alt", img.description() == null || img.description().isBlank()
+                        ? query + " 相关图片"
+                        : truncate(img.description(), 160));
+                modelImages.add(imgItem);
+            }
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("available", true);
+            payload.put("query", query);
+            payload.put("results", modelItems);
+            if (!modelImages.isEmpty()) {
+                payload.put("images", modelImages);
+            }
+            String json = objectMapper.writeValueAsString(payload);
             return new ToolResult(json, citations);
         } catch (Exception e) {
             // 为什么工具报错不直接往上抛异常炸掉整轮对话？

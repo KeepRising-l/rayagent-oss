@@ -56,6 +56,9 @@ export async function streamChat({ message, mode = 'agent', sessionId, userId, f
   }
 }
 
+/** 运行中实时引导：向仍在生成的会话注入纠偏消息 */
+export const steerChat = ({ sessionId, message }) => api.post('/chat/steer', { sessionId, message })
+
 /** 未命中双出口：转智能问答 / 全库重搜 */
 export const chatTransferApi = {
   transferToAgent: (payload) => api.post('/chat/transfer-to-agent', payload),

@@ -110,6 +110,9 @@ function dispatch(rawBlock, onEvent) {
     // 服务端明确判定"检索未命中"（没有调模型，走双出口）。前端据此显示跳转按钮，不做二次推断。
     onEvent({ type: 'miss' })
   }
+  if (json.steer_applied && typeof json.steer_applied === 'object') {
+    onEvent({ type: 'steer-applied', payload: json.steer_applied })
+  }
   if (json.done) {
     onEvent({ type: 'done' })
   }

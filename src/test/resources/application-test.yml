@@ -27,8 +27,13 @@ embedding:
   local-fallback: true
 
 kb:
+  max-documents-per-user: 20
   ingestion:
     storage-path: ./target/test-kb-sources
+
+ray:
+  rabbitmq:
+    enabled: false
 
 # 测试环境关闭独立管理端口，避免多测试上下文端口冲突（MeterRegistry 仍正常自动装配）
 management:

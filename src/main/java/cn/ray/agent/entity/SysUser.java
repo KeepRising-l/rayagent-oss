@@ -17,6 +17,10 @@ public class SysUser {
     private String email;
     private String passwordHash;
     private String status;
+    /** 用户自带对话模型配置（BYOK），llmApiKey 为 AES-GCM 密文 */
+    private String llmBaseUrl;
+    private String llmApiKey;
+    private String llmModel;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

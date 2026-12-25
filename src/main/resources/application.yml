@@ -54,8 +54,19 @@ llm:
   api-key: ${LLM_API_KEY:}
   model: ${LLM_MODEL:deepseek-chat}
   temperature: 0.5
-  max-tokens: 2048
-  timeout-seconds: 90
+  max-tokens: ${LLM_MAX_TOKENS:8192}
+  timeout-seconds: 120
+  # 用户自带模型（BYOK）出站地址安全策略
+  allow-private-endpoints: ${LLM_ALLOW_PRIVATE_ENDPOINTS:false}
+  allowed-hosts: ${LLM_ALLOWED_HOSTS:}
+  allowed-ports: ${LLM_ALLOWED_PORTS:}
+  allowed-models: ${LLM_ALLOWED_MODELS:}
+
+# 敏感凭据（用户 BYOK API Key）对称加密主密钥
+app:
+  crypto:
+    secret: ${APP_CRYPTO_SECRET:}
+    salt: ${APP_CRYPTO_SALT:ray-agent-crypto-salt-2026}
 
 # Embedding 向量模型配置
 embedding:
@@ -86,7 +97,7 @@ rag:
 # 知识库异步入库配置
 kb:
   max-file-size: 20971520
-  max-documents-per-user: 20
+  max-documents-per-user: 200
   ingestion:
     storage-path: ${KB_STORAGE_PATH:./data/kb-sources}
     max-attempts: 3
@@ -112,6 +123,16 @@ ray:
     max-bytes: ${RAY_WEB_FETCH_MAX_BYTES:524288}
     max-chars: ${RAY_WEB_FETCH_MAX_CHARS:4000}
     max-redirects: ${RAY_WEB_FETCH_MAX_REDIRECTS:3}
+
+# 自进化 Wiki 与后台异步复盘配置
+wiki:
+  auto-apply: ${WIKI_AUTO_APPLY:true}
+  top-k: 2
+
+evolution:
+  daily-token-budget: ${EVOLUTION_DAILY_TOKEN_BUDGET:50000}
+  review-cron: ${EVOLUTION_REVIEW_CRON:0 30 2 * * ?}
+  lint-cron: ${EVOLUTION_LINT_CRON:0 0 4 * * ?}
 
 logging:
   level:

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.EvolutionTaskMapper">
+
+    <insert id="insertTask">
+        INSERT INTO evolution_task (
+            id, user_id, task_type, biz_date, trigger_source, idempotent_key,
+            payload_json, status, attempts, next_attempt_at
+        ) VALUES (
+            #{id}, #{userId}, #{taskType}, #{bizDate}, COALESCE(#{triggerSource}, 'MANUAL'), #{idempotentKey},
+            CAST(#{payloadJson} AS jsonb), COALESCE(#{status}, 'PENDING'), COALESCE(#{attempts}, 0),
+            COALESCE(#{nextAttemptAt}, CURRENT_TIMESTAMP)
+        )
+    </insert>
+
+    <select id="findById" resultType="cn.ray.agent.entity.EvolutionTaskEntity">
+        SELECT id, user_id, task_type, biz_date, trigger_source, idempotent_key,
+               CAST(payload_json AS VARCHAR) AS payload_json,
+               status, attempts, next_attempt_at, lease_token, lease_until,
+               result_summary, error_message, finished_at, created_at, updated_at
+        FROM evolution_task
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByIdempotentKey" resultType="cn.ray.agent.entity.EvolutionTaskEntity">
+        SELECT id, user_id, task_type, biz_date, trigger_source, idempotent_key,
+               CAST(payload_json AS VARCHAR) AS payload_json,
+               status, attempts, next_attempt_at, lease_token, lease_until,
+               result_summary, error_message, finished_at, created_at, updated_at
+        FROM evolution_task
+        WHERE idempotent_key = #{idempotentKey}
+    </select>
+
+    <select id="listByUser" resultType="cn.ray.agent.entity.EvolutionTaskEntity">
+        SELECT id, user_id, task_type, biz_date, trigger_source, idempotent_key,
+               CAST(payload_json AS VARCHAR) AS payload_json,
+               status, attempts, next_attempt_at, lease_token, lease_until,
+               result_summary, error_message, finished_at, created_at, updated_at
+        FROM evolution_task
+        WHERE user_id = #{userId}
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findPendingTasks" resultType="cn.ray.agent.entity.EvolutionTaskEntity">
+        SELECT id, user_id, task_type, biz_date, trigger_source, idempotent_key,
+               CAST(payload_json AS VARCHAR) AS payload_json,
+               status, attempts, next_attempt_at, lease_token, lease_until,
+               result_summary, error_message, finished_at, created_at, updated_at
+        FROM evolution_task
+        WHERE status = 'PENDING' AND next_attempt_at &lt;= #{now}
+        ORDER BY next_attempt_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="claimTask">
+        UPDATE evolution_task
+        SET status = 'PROCESSING',
+            attempts = attempts + 1,
+            lease_token = #{leaseToken},
+            lease_until = #{leaseUntil},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND status IN ('PENDING', 'PUBLISHED')
+          AND next_attempt_at &lt;= #{now}
+    </update>
+
+    <update id="markPublished">
+        UPDATE evolution_task
+        SET status = 'PUBLISHED', updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <update id="markSucceeded">
+        UPDATE evolution_task
+        SET status = 'SUCCEEDED',
+            result_summary = #{resultSummary},
+            finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND lease_token = #{leaseToken} AND status = 'PROCESSING'
+    </update>
+
+    <update id="scheduleRetry">
+        UPDATE evolution_task
+        SET status = 'PENDING',
+            lease_token = NULL,
+            lease_until = NULL,
+            next_attempt_at = #{nextAttemptAt},
+            error_message = #{errorMessage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND lease_token = #{leaseToken} AND status = 'PROCESSING'
+    </update>
+
+    <update id="markFailed">
+        UPDATE evolution_task
+        SET status = 'FAILED',
+            error_message = #{errorMessage},
+            finished_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND lease_token = #{leaseToken} AND status = 'PROCESSING'
+    </update>
+
+</mapper>

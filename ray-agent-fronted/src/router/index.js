@@ -83,6 +83,12 @@ const routes = [
         meta: { requiresAuth: true, title: '面试报告' },
       },
       {
+        path: 'wiki',
+        name: 'wiki',
+        component: () => import('@/views/WikiView.vue'),
+        meta: { requiresAuth: true, title: '自进化 Wiki 与复盘' },
+      },
+      {
         path: 'settings',
         name: 'settings',
         component: () => import('@/views/SettingsView.vue'),

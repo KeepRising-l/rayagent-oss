@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.DailyReviewReportMapper">
+
+    <select id="findByUserAndDate" resultType="cn.ray.agent.entity.DailyReviewReportEntity">
+        SELECT id, user_id, report_date, total_sessions, new_wiki_count, merged_wiki_count,
+               blind_spot_hit_count, gap_resolved_count, summary_md,
+               CAST(quiz_json AS VARCHAR) AS quiz_json,
+               created_at, updated_at
+        FROM daily_review_report
+        WHERE user_id = #{userId} AND report_date = #{reportDate}
+    </select>
+
+    <select id="listRecentByUser" resultType="cn.ray.agent.entity.DailyReviewReportEntity">
+        SELECT id, user_id, report_date, total_sessions, new_wiki_count, merged_wiki_count,
+               blind_spot_hit_count, gap_resolved_count, summary_md,
+               CAST(quiz_json AS VARCHAR) AS quiz_json,
+               created_at, updated_at
+        FROM daily_review_report
+        WHERE user_id = #{userId}
+        ORDER BY report_date DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insertReport" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO daily_review_report (
+            user_id, report_date, total_sessions, new_wiki_count, merged_wiki_count,
+            blind_spot_hit_count, gap_resolved_count, summary_md, quiz_json
+        ) VALUES (
+            #{userId}, #{reportDate}, COALESCE(#{totalSessions}, 0),
+            COALESCE(#{newWikiCount}, 0), COALESCE(#{mergedWikiCount}, 0),
+            COALESCE(#{blindSpotHitCount}, 0), COALESCE(#{gapResolvedCount}, 0),
+            #{summaryMd}, CAST(COALESCE(#{quizJson}, '[]') AS jsonb)
+        )
+    </insert>
+
+    <update id="updateReport">
+        UPDATE daily_review_report
+        SET total_sessions = #{totalSessions},
+            new_wiki_count = #{newWikiCount},
+            merged_wiki_count = #{mergedWikiCount},
+            blind_spot_hit_count = #{blindSpotHitCount},
+            gap_resolved_count = #{gapResolvedCount},
+            summary_md = #{summaryMd},
+            quiz_json = CAST(COALESCE(#{quizJson}, '[]') AS jsonb),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId} AND report_date = #{reportDate}
+    </update>
+
+</mapper>

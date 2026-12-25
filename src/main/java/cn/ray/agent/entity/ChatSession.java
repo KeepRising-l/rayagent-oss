@@ -18,6 +18,14 @@ public class ChatSession {
     private String mode;
     private String title;
     private String scopeTag;
+    /** WEB / EXTENSION */
+    private String sourceChannel;
+    /** 浏览器划选原文（首句附带） */
+    private String selectedText;
+    /** 来源网页 URL */
+    private String sourceUrl;
+    /** PENDING / REVIEWED / IGNORED */
+    private String reviewStatus;
     /** ACTIVE / ARCHIVED / DELETED */
     private String status;
     private LocalDateTime createdAt;

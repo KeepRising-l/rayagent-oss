@@ -9,7 +9,7 @@ import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
  * 以持久化 JSON 发送任务消息，并在 5 秒内等待 Broker Publisher Confirm ACK 与路由检查。
  */
 @Component
-@ConditionalOnBean(RabbitTemplate.class)
+@ConditionalOnProperty(name = "ray.rabbitmq.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class RabbitIngestionTaskDispatcher implements IngestionTaskDispatcher {
 

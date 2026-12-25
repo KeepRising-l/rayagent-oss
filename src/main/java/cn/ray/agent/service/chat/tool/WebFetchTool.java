@@ -37,8 +37,8 @@ public class WebFetchTool implements AgentTool {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Value("${ray.web-fetch.timeout-seconds:8}")
-    private int timeoutSeconds = 8;
+    @Value("${ray.web-fetch.timeout-seconds:5}")
+    private int timeoutSeconds = 5;
 
     @Value("${ray.web-fetch.max-bytes:524288}")
     private int maxBytes = 524288;
@@ -54,7 +54,7 @@ public class WebFetchTool implements AgentTool {
         this(ssrfGuard, HttpClient.newBuilder()
                 // 必须禁用自动重定向：否则攻击者可通过公开域名 302 跳转到 127.0.0.1 / 169.254.169.254
                 .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(Duration.ofSeconds(8))
+                .connectTimeout(Duration.ofSeconds(4))
                 .build());
     }
 

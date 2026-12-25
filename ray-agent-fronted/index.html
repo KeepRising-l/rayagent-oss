@@ -11,7 +11,7 @@
     >
     <meta name="description" content="RayAgent — 知识库问答 / 智能问答 / 模拟面试">
     <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#191816" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#0b0e17" media="(prefers-color-scheme: dark)">
     <title>RayAgent</title>
     <script>
         // 首屏前套用主题，避免深浅色闪烁；支持 ?theme=dark|light 直接预览（演示/截图用）
@@ -23,7 +23,7 @@
                 document.documentElement.setAttribute('data-theme', theme)
                 // 顶栏颜色跟应用主题走，避免“系统深色 + 应用浅色”时移动端浏览器顶栏发黑
                 var meta = document.querySelector('meta[name="theme-color"]')
-                if (meta) meta.setAttribute('content', theme === 'dark' ? '#191816' : '#faf9f5')
+                if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0e17' : '#faf9f5')
             } catch (e) { /* 隐私模式下忽略 */ }
         })()
     </script>

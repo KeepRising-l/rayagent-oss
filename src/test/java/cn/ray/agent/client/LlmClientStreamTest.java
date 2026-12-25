@@ -1,5 +1,6 @@
 package cn.ray.agent.client;
 
+import cn.ray.agent.common.BizException;
 import cn.ray.agent.common.StreamCancelToken;
 import cn.ray.agent.model.LlmMessage;
 import com.sun.net.httpserver.HttpServer;
@@ -177,5 +178,47 @@ class LlmClientStreamTest {
         assertEquals(120, res.usage().promptTokens());
         assertEquals(35, res.usage().completionTokens());
         assertEquals(155, res.usage().totalTokens());
+    }
+
+    @Test
+    void throwsReadableErrorWhenReasoningExhaustsMaxTokensWithEmptyContent() {
+        mockServer.createContext("/v1/chat/completions", exchange -> {
+            String ssePayload = String.join("\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"正在思考如何画一个鹈鹕骑自行车的SVG...\"}}]}",
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}",
+                    "data: [DONE]"
+            ) + "\n\n";
+            byte[] bytes = ssePayload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        mockServer.start();
+        LlmClient llmClient = createClient(10);
+
+        BizException ex = assertThrows(BizException.class, () -> llmClient.streamChat(
+                "sys", List.of(LlmMessage.user("画一个SVG")), List.of(), d -> {}, new StreamCancelToken()));
+        assertTrue(ex.getMessage().contains("思考过程已耗尽"));
+    }
+
+    @Test
+    void throwsReadableErrorWhenUpstreamSseEmitsErrorFrame() {
+        mockServer.createContext("/v1/chat/completions", exchange -> {
+            String ssePayload = "data: {\"error\":{\"message\":\"upstream gateway 502\"}}\n\n";
+            byte[] bytes = ssePayload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        mockServer.start();
+        LlmClient llmClient = createClient(10);
+
+        BizException ex = assertThrows(BizException.class, () -> llmClient.streamChat(
+                "sys", List.of(LlmMessage.user("hi")), List.of(), d -> {}, new StreamCancelToken()));
+        assertTrue(ex.getMessage().contains("upstream gateway 502"));
     }
 }

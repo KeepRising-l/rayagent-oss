@@ -1,5 +1,7 @@
 package cn.ray.agent.common;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -15,12 +17,33 @@ public final class StreamCancelToken {
 
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicReference<AutoCloseable> activeStreamRef = new AtomicReference<>();
+    private final List<Runnable> cancelListeners = new CopyOnWriteArrayList<>();
 
     public StreamCancelToken() {
     }
 
     public boolean isCancelled() {
         return cancelled.get();
+    }
+
+    /**
+     * 注册取消回调（用于父 SSE 取消时级联取消当前单步子令牌）；若已取消则立即执行。
+     */
+    public void addCancelListener(Runnable listener) {
+        if (listener == null) {
+            return;
+        }
+        cancelListeners.add(listener);
+        if (cancelled.get()) {
+            cancelListeners.remove(listener);
+            runQuietly(listener);
+        }
+    }
+
+    public void removeCancelListener(Runnable listener) {
+        if (listener != null) {
+            cancelListeners.remove(listener);
+        }
     }
 
     /**
@@ -51,11 +74,23 @@ public final class StreamCancelToken {
         if (stream != null) {
             closeQuietly(stream);
         }
+        for (Runnable listener : cancelListeners) {
+            if (cancelListeners.remove(listener)) {
+                runQuietly(listener);
+            }
+        }
     }
 
     private static void closeQuietly(AutoCloseable closeable) {
         try {
             closeable.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void runQuietly(Runnable runnable) {
+        try {
+            runnable.run();
         } catch (Exception ignored) {
         }
     }

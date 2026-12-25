@@ -123,7 +123,7 @@ watch(
 </script>
 
 <template>
-  <aside class="sidebar" :class="{ glass: ui.background }">
+  <aside class="sidebar" :class="{ glass: ui.background, 'is-dark': ui.isDark, 'is-light': !ui.isDark }">
     <header class="sidebar-header">
       <RayBrandMark size="sm" />
       <!-- 窄屏侧栏覆盖顶栏折叠按钮，只有这一处入口能点：单独放一个收起按钮；
@@ -142,6 +142,9 @@ watch(
     <div class="main-actions">
       <RayButton class="main-action" variant="brand" block @click="onNewSession">
         <RayIcon name="plus" :size="16" /> 新会话
+      </RayButton>
+      <RayButton class="main-action" variant="ghost" block @click="router.push({ name: 'wiki' })">
+        📚 自进化 Wiki & 复盘
       </RayButton>
     </div>
 
@@ -266,12 +269,37 @@ watch(
   flex: none;
   justify-content: flex-start;
   gap: 10px;
-  height: 40px;
-  border-radius: var(--radius-pill) !important;
+  height: 38px;
+  border-radius: var(--radius-md) !important;
   font-size: 13.5px;
   font-weight: 600;
-  padding: 0 16px;
+  padding: 0 14px;
   transition: all var(--fast);
+}
+
+.sidebar.is-light .main-action.brand {
+  background: #ffffff;
+  border-color: var(--border-2);
+  color: var(--text);
+  box-shadow: var(--shadow-lv1);
+}
+
+.sidebar.is-light .main-action.brand:hover {
+  background: var(--bg-2);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-2));
+  color: var(--accent);
+}
+
+.sidebar.is-dark .main-action.brand {
+  background: #1a2134;
+  border-color: rgba(148, 163, 184, 0.16);
+  color: var(--text);
+}
+
+.sidebar.is-dark .main-action.brand:hover {
+  background: #232c44;
+  border-color: rgba(125, 162, 248, 0.34);
+  color: #ffffff;
 }
 
 .main-action:hover {

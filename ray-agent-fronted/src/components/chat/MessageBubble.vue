@@ -140,7 +140,8 @@ function onExportMd() {
 
   <!-- 用户消息：靠右、圆润胶囊 -->
   <article v-else-if="isUser" class="message user">
-    <div class="user-bubble">
+    <div class="user-bubble" :class="{ steered: message.steered }">
+      <span v-if="message.steered" class="steer-tag">实时引导</span>
       <AttachmentList :files="message.attachments || []" />
       <p class="plain">{{ message.content }}</p>
     </div>
@@ -273,6 +274,21 @@ function onExportMd() {
   color: var(--text);
   font-size: 14.5px;
   line-height: 1.65;
+}
+
+.user-bubble.steered {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+.steer-tag {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .plain {

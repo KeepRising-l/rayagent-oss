@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { chatTransferApi, knowledgeWriteApi, streamChat } from '@/api/chat'
+import { chatTransferApi, knowledgeWriteApi, steerChat, streamChat } from '@/api/chat'
 import { api } from '@/api/http'
 import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
@@ -57,6 +57,8 @@ const EMPTY_MESSAGES = Object.freeze([])
  * 停止按钮也只中断「当前正在看的那一个」。
  */
 const abortControllers = new Map()
+/** 各会话正在运行中的流上下文（追踪权威 sessionId 与当前活跃助手气泡，供运行中实时引导使用） */
+const activeRuns = new Map()
 
 /** 最多在内存里保留多少个「已离开且空闲」的会话桶（LRU），切回已看过的会话 0ms 瞬开 */
 const MAX_IDLE_BUCKETS = 20
@@ -293,6 +295,12 @@ export const useChatStore = defineStore('chat', {
         abortControllers.set(newKey, controller)
         abortControllers.delete(oldKey)
       }
+      const runState = activeRuns.get(oldKey)
+      if (runState) {
+        runState.sessionId = newId
+        activeRuns.set(newKey, runState)
+        activeRuns.delete(oldKey)
+      }
       if (keyOf(this.activeSessionId, this.draftKey) === oldKey) this.activeSessionId = newId
       return newKey
     },
@@ -391,6 +399,7 @@ export const useChatStore = defineStore('chat', {
         loading: Boolean(message.loading),
         startedAt: message.startedAt ?? Date.now(),
         streaming: Boolean(message.streaming),
+        steered: Boolean(message.steered),
         canceled: false,
         error: '',
         miss: false,
@@ -495,7 +504,7 @@ export const useChatStore = defineStore('chat', {
       if (!options.hiddenUserMessage) {
         this._push({ role: 'user', content: question, attachments }, key)
       }
-      const answer = this._push({ role: 'assistant', loading: true, streaming: true, question, attachments }, key)
+      let activeAnswer = this._push({ role: 'assistant', loading: true, streaming: true, question, attachments }, key)
       bucket.streaming = true
 
       const controller = new AbortController()
@@ -504,11 +513,25 @@ export const useChatStore = defineStore('chat', {
       // 本次发送归属的会话 ID：send 进行期间用户可能切走会话（activeSessionId 被改写），
       // 收尾的 patch 必须打在发起本次对话的会话上，而不是切换后的会话上
       let sentSessionId = targetId ?? null
+      const runState = {
+        sessionId: sentSessionId,
+        getAnswer: () => activeAnswer,
+        sessionWaiters: [],
+        resolveSession(id) {
+          this.sessionId = id
+          while (this.sessionWaiters.length) {
+            const fn = this.sessionWaiters.shift()
+            fn(id)
+          }
+        },
+      }
+      activeRuns.set(key, runState)
 
       try {
         const ensured = await this.ensureActiveSession(question, targetId, { key, mode, scopeTag: this.scopeTag })
         if (ensured) {
           sentSessionId = ensured
+          runState.resolveSession(ensured)
           key = this._rebind(key, ensured)
         }
 
@@ -521,31 +544,38 @@ export const useChatStore = defineStore('chat', {
           attachmentIds: attachments.map(file => file.id),
           signal: controller.signal,
           onEvent: (event) => {
-            this._handleEvent(event, answer, mode)
+            if (event.type === 'steer-applied') {
+              activeAnswer = this._applySteerEvent(event.payload, bucket, activeAnswer, key, question)
+              return
+            }
+            this._handleEvent(event, activeAnswer, mode)
             // 后端回传权威 sessionId（首轮建会话 / 路由里的失效 ID 被纠正）时迁桶并同步归属
             if (event.type === 'session' && event.sessionId) {
               sentSessionId = event.sessionId
+              runState.resolveSession(event.sessionId)
               key = this._rebind(key, event.sessionId)
             }
           },
         })
-        answerText = answer.content
+        answerText = activeAnswer.content
       } catch (error) {
         if (isAbortError(error)) {
-          answer.canceled = true
+          activeAnswer.canceled = true
         } else {
           const message = error?.message || '网络异常，请稍后重试'
-          answer.error = message
+          activeAnswer.error = message
           toast.error(message)
         }
       } finally {
-        answer.loading = false
-        answer.streaming = false
+        activeAnswer.loading = false
+        activeAnswer.streaming = false
         bucket.streaming = false
+        runState.resolveSession(sentSessionId)
         if (abortControllers.get(key) === controller) abortControllers.delete(key)
+        if (activeRuns.get(key) === runState) activeRuns.delete(key)
         // 一个 token 都没收到就结束：给个占位，避免留下空气泡
-        if (!answer.content && !answer.citations.length) {
-          answer.content = answer.canceled ? '（已停止生成）' : answer.error ? '' : '（没有返回内容）'
+        if (!activeAnswer.content && !activeAnswer.citations.length) {
+          activeAnswer.content = activeAnswer.canceled ? '（已停止生成）' : activeAnswer.error ? '' : '（没有返回内容）'
         }
         // 标题沿用首问或服务端名称，后续提问只更新时间。
         // 桶已被 discard（会话中途被删）时不再 patch，否则会把已删除的会话 upsert 回列表
@@ -566,6 +596,107 @@ export const useChatStore = defineStore('chat', {
     },
 
     /**
+     * 运行中实时引导：在当前会话仍在流式生成/调用工具时发送纠偏指令。
+     * 若后端流恰好在提交瞬间已结束（accepted=false），自动等流收尾后无缝降级为普通发送，消息绝不丢失。
+     */
+    async steer(text, options = {}) {
+      const message = String(text || '').trim()
+      if (!message) return false
+      const targetId = options.sessionId ?? this.activeSessionId
+      const key = keyOf(targetId, this.draftKey)
+      const bucket = this.conversations[key]
+      if (!bucket?.streaming) {
+        await this.send(message, options)
+        return true
+      }
+
+      const runState = activeRuns.get(key)
+      let sid = targetId ?? runState?.sessionId ?? this.activeSessionId
+      if (!sid && runState) {
+        sid = await new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(runState.sessionId || null), 1500)
+          runState.sessionWaiters.push((id) => {
+            clearTimeout(timer)
+            resolve(id)
+          })
+        })
+      }
+
+      if (sid) {
+        try {
+          const res = await steerChat({ sessionId: String(sid), message })
+          if (res?.accepted) {
+            const liveAnswer = runState?.getAnswer?.()
+            if (liveAnswer) {
+              liveAnswer.toolHint = '已发送实时引导，正在调整回答方向…'
+            }
+            return true
+          }
+        } catch (error) {
+          toast.error(error?.message || '发送引导失败')
+          return false
+        }
+      }
+
+      // 竞态兜底：后端流刚刚结束，短暂等待当前桶解锁后按普通消息发出
+      const deadline = Date.now() + 2000
+      while (bucket.streaming && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      if (!bucket.streaming) {
+        await this.send(message, { ...options, sessionId: sid ?? targetId })
+        return true
+      }
+      toast.warning('当前回答即将完成，请稍后再发送')
+      return false
+    },
+
+    /** 处理后端回传的 steer_applied 事件：将引导消息插入对话流，并视情况拆分出新的实时助手气泡 */
+    _applySteerEvent(payload, bucket, currentAnswer, key, fallbackQuestion) {
+      const steerMessages = Array.isArray(payload?.steerMessages) ? payload.steerMessages : []
+      const lastSteerText = steerMessages[steerMessages.length - 1]?.content || fallbackQuestion
+      if (payload?.split) {
+        if (payload.previousMessage?.id != null) currentAnswer.id = payload.previousMessage.id
+        if (typeof payload.previousMessage?.content === 'string') currentAnswer.content = payload.previousMessage.content
+        currentAnswer.loading = false
+        currentAnswer.streaming = false
+        currentAnswer.toolHint = ''
+        for (const item of steerMessages) {
+          this._push({ id: item?.id, role: 'user', content: item?.content || '', steered: true }, key)
+        }
+        const nextAnswer = this._push({ role: 'assistant', loading: true, streaming: true, question: lastSteerText }, key)
+        nextAnswer.toolHint = '已收到你的引导，正在调整回答方向…'
+        return nextAnswer
+      }
+
+      const idx = bucket.messages.indexOf(currentAnswer)
+      const insertAt = idx >= 0 ? idx : bucket.messages.length
+      const userEntries = steerMessages.map((item, offset) => ({
+        id: item?.id || `steer-${Date.now()}-${offset}`,
+        renderKey: item?.id || `steer-${Date.now()}-${offset}`,
+        role: 'user',
+        content: item?.content || '',
+        attachments: [],
+        citations: [],
+        loading: false,
+        startedAt: Date.now(),
+        streaming: false,
+        steered: true,
+        canceled: false,
+        error: '',
+        miss: false,
+        written: false,
+        toolHint: '',
+        timings: null,
+        trace: null,
+        question: '',
+      }))
+      bucket.messages.splice(insertAt, 0, ...userEntries)
+      currentAnswer.toolHint = '已收到你的引导，正在调整回答方向…'
+      return currentAnswer
+    },
+
+    /**
      * 处理单个 SSE 事件
      *
      * mode 是发起这次流时的模式，而不是此刻的全局模式：流在后台时用户可能已切到另一个模式的路由。
@@ -581,6 +712,7 @@ export const useChatStore = defineStore('chat', {
             queued: '请求已受理…', routing: '正在判断信息范围…', preparing: '正在准备对话上下文…',
             summarizing: '正在整理对话记忆，稍后继续…',
             generating: '正在等待模型响应…', thinking: '模型正在思考…', answering: '正在生成回答…',
+            steering: '已收到你的引导，正在调整回答方向…',
             tool_preparing: '模型正在准备工具调用…', retrieving: '正在检索知识库…',
           }
           if (labels[event.status]) answer.toolHint = labels[event.status]
@@ -628,7 +760,13 @@ export const useChatStore = defineStore('chat', {
           break
         }
         case 'tool': {
-          answer.toolHint = event.name === 'web_search' ? '正在联网检索…' : `正在调用工具：${event.name}`
+          const toolLabels = {
+            web_search: '正在联网检索网页与图片…',
+            web_fetch: '正在读取网页正文…',
+            kb_search: '正在检索知识库原文…',
+            wiki_browse: '正在查阅自进化 Wiki…',
+          }
+          answer.toolHint = toolLabels[event.name] || `正在调用工具：${event.name}`
           ensureTrace(answer).tools.push(event.name)
           break
         }
@@ -786,6 +924,10 @@ export const useChatStore = defineStore('chat', {
      * 路由跳转也交给视图，这样对话模块不依赖知识库模块的内部实现。
      */
     async openCitation(citation) {
+      if (citation?.documentId == null && citation?.url) {
+        window.open(citation.url, '_blank', 'noopener,noreferrer')
+        return true
+      }
       if (citation?.documentId == null) {
         toast.warning('该引用缺少文档 ID，无法定位原文')
         return false

@@ -57,13 +57,40 @@ export function parseCitations(raw) {
   return list.map((item, index) => normalizeCitation(item, index))
 }
 
-/** 后端字段是 documentId/title/content/similarity，统一补齐成卡片要用的形状 */
+/** 仅保留合法的 http/https 外部网页链接 */
+function safeWebUrl(raw) {
+  const text = String(raw || '').trim()
+  if (!text) return ''
+  try {
+    const parsed = new URL(text)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function hostnameOf(url) {
+  if (!url) return ''
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** 后端字段是 documentId/title/url/content/similarity，统一补齐成卡片要用的形状 */
 export function normalizeCitation(item, index = 0) {
   const citation = item || {}
+  const documentId = citation.documentId ?? citation.docId ?? null
+  const url = safeWebUrl(citation.url)
+  const isWeb = Boolean(url && documentId == null)
   return {
     index: index + 1,
-    documentId: citation.documentId ?? citation.docId ?? null,
-    documentTitle: citation.documentTitle || citation.title || '未知文档',
+    documentId,
+    documentTitle: citation.documentTitle || citation.title || (isWeb ? hostnameOf(url) || '参考网页' : '未知文档'),
+    url,
+    hostname: hostnameOf(url),
+    isWeb,
     content: citation.content || '',
     // chunkId 用于跳回命中片段：实时 SSE 由后端直接序列化 Citation record（带 chunkId），
     // 历史消息来自 chat_message.citations（后端 toCitationsJson 也已补上 chunkId）
@@ -71,6 +98,12 @@ export function normalizeCitation(item, index = 0) {
     chunkIds: Array.isArray(citation.chunkIds) ? citation.chunkIds.slice() : [],
     similarity: Number(citation.similarity) || 0,
   }
+}
+
+function citationGroupKey(citation) {
+  if (citation.documentId != null) return `doc:${citation.documentId}`
+  if (citation.url) return `url:${citation.url}`
+  return `x:${citation.documentTitle}`
 }
 
 /**
@@ -84,7 +117,7 @@ export function mergeAdjacentCitations(citations, { limit = 3 } = {}) {
 
   const byDoc = new Map()
   citations.map((item, index) => normalizeCitation(item, index)).forEach((citation) => {
-    const key = citation.documentId == null ? `x:${citation.documentTitle}` : String(citation.documentId)
+    const key = citationGroupKey(citation)
     if (!byDoc.has(key)) byDoc.set(key, [])
     byDoc.get(key).push(citation)
   })
@@ -115,10 +148,10 @@ export function mergeAdjacentCitations(citations, { limit = 3 } = {}) {
     }
   })
 
-  // 每文档留相似度最高的一张，再整体按相似度倒序，最多 limit 张
+  // 每文档/每网页留相关度最高的一张，再整体按分值倒序，最多 limit 张
   const bestByDoc = new Map()
   merged.forEach((citation) => {
-    const key = citation.documentId == null ? `x:${citation.documentTitle}` : String(citation.documentId)
+    const key = citationGroupKey(citation)
     const prev = bestByDoc.get(key)
     if (!prev || citation.similarity > prev.similarity) bestByDoc.set(key, citation)
   })
@@ -129,8 +162,10 @@ export function mergeAdjacentCitations(citations, { limit = 3 } = {}) {
     .map((citation, index) => ({ ...citation, index: index + 1 }))
 }
 
-/** 低分线索：全是低相似度 → 视为未命中，需要给用户双出口 */
+/** 低分线索：仅针对知识库片段（documentId != null），联网搜索来源不参与知识库未命中判定 */
 export function isLowConfidence(citations) {
   if (!Array.isArray(citations) || !citations.length) return false
-  return citations.every((item) => (Number(item?.similarity) || 0) * 100 < 40)
+  const kbItems = citations.filter((item) => (item?.documentId ?? item?.docId) != null)
+  if (!kbItems.length) return false
+  return kbItems.every((item) => (Number(item?.similarity) || 0) * 100 < 40)
 }

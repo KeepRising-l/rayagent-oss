@@ -1,5 +1,6 @@
--- 启用 pgvector 扩展（存储 1024 维文本向量并支持 HNSW 余弦近似检索）
+-- 启用 pgvector 与 pg_trgm 扩展（支持 1024 维向量 HNSW 检索与 Wiki 标题/摘要模糊检索）
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- 1. 极简用户表（去掉花哨头像、人设、BYOK 加密列）
 CREATE TABLE IF NOT EXISTS sys_user (
@@ -21,18 +22,27 @@ CREATE TABLE IF NOT EXISTS login_token (
 );
 CREATE INDEX IF NOT EXISTS idx_login_token_user ON login_token(user_id);
 
--- 3. 聊天会话表（mode 仅区分 agent / kb，scope_tag 支持按文档标签过滤）
+-- 3. 聊天会话表（mode 仅区分 agent / kb，scope_tag 支持按文档标签过滤；支持浏览器划词来源与异步复盘状态）
 CREATE TABLE IF NOT EXISTS chat_session (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL,
     mode VARCHAR(20) NOT NULL DEFAULT 'agent',
     title VARCHAR(200) NOT NULL DEFAULT '新会话',
     scope_tag VARCHAR(50),
+    source_channel VARCHAR(20) NOT NULL DEFAULT 'WEB',
+    selected_text TEXT,
+    source_url VARCHAR(1024),
+    review_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE chat_session ADD COLUMN IF NOT EXISTS source_channel VARCHAR(20) NOT NULL DEFAULT 'WEB';
+ALTER TABLE chat_session ADD COLUMN IF NOT EXISTS selected_text TEXT;
+ALTER TABLE chat_session ADD COLUMN IF NOT EXISTS source_url VARCHAR(1024);
+ALTER TABLE chat_session ADD COLUMN IF NOT EXISTS review_status VARCHAR(20) NOT NULL DEFAULT 'PENDING';
 CREATE INDEX IF NOT EXISTS idx_chat_session_user ON chat_session(user_id, status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_session_review ON chat_session(user_id, review_status, created_at);
 
 -- 4. 聊天消息表（记录一问一答及引用 JSON）
 CREATE TABLE IF NOT EXISTS chat_message (
@@ -164,4 +174,115 @@ WHERE d.id = agg.document_id
   AND d.chunk_count = 0
   AND d.status = 'READY'
   AND d.is_deleted = FALSE;
+
+-- 9. 自进化 Wiki 主题页 / 顽固盲区统一认知表（合二为一：结构化百科 + ask_count 盲区记忆）
+CREATE TABLE IF NOT EXISTS wiki_page (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    slug VARCHAR(120) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    domain VARCHAR(64) NOT NULL DEFAULT '通用',
+    summary TEXT NOT NULL DEFAULT '',
+    content_md TEXT NOT NULL DEFAULT '',
+    summary_embedding vector(1024),
+    links_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    tags_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    version INT NOT NULL DEFAULT 1,
+    ask_count INT NOT NULL DEFAULT 1,
+    mastery_status VARCHAR(20) NOT NULL DEFAULT 'LEARNING',
+    source_doc_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    source_session_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_asked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_reviewed_at TIMESTAMP,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_wiki_page_user_ask ON wiki_page(user_id, is_deleted, ask_count DESC, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wiki_page_user_domain ON wiki_page(user_id, is_deleted, domain);
+CREATE INDEX IF NOT EXISTS idx_wiki_page_title_trgm ON wiki_page USING gin (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_wiki_page_summary_hnsw ON wiki_page USING hnsw (summary_embedding vector_cosine_ops);
+
+-- 10. Wiki 进化修订与版本快照表（支持自动生效后的可审计 Diff 与一键回滚）
+CREATE TABLE IF NOT EXISTS wiki_revision (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    page_id BIGINT REFERENCES wiki_page(id),
+    base_version INT NOT NULL DEFAULT 0,
+    target_version INT NOT NULL DEFAULT 1,
+    trigger_type VARCHAR(30) NOT NULL,
+    action VARCHAR(20) NOT NULL,
+    proposed_title VARCHAR(200) NOT NULL,
+    proposed_summary TEXT NOT NULL DEFAULT '',
+    proposed_content TEXT NOT NULL DEFAULT '',
+    previous_title VARCHAR(200),
+    previous_summary TEXT,
+    previous_content TEXT,
+    diff_summary TEXT NOT NULL DEFAULT '',
+    conflict_note TEXT,
+    source_ref_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_wiki_revision_user_status ON wiki_revision(user_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wiki_revision_page ON wiki_revision(page_id, created_at DESC);
+
+-- 11. 知识缺口 / 盲区追踪表（静默沉淀 RAG 零命中、拒答与用户纠偏）
+CREATE TABLE IF NOT EXISTS knowledge_gap (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    session_id BIGINT,
+    question TEXT NOT NULL,
+    selected_text TEXT,
+    user_feedback TEXT,
+    trigger_reason VARCHAR(30) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+    resolved_revision_id BIGINT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_gap_user_status ON knowledge_gap(user_id, status, created_at DESC);
+
+-- 12. 统一后台进化与复盘异步任务表（承接 DOC_COMPILE / SESSION_REVIEW / WIKI_LINT）
+CREATE TABLE IF NOT EXISTS evolution_task (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    task_type VARCHAR(30) NOT NULL,
+    biz_date DATE,
+    trigger_source VARCHAR(20) NOT NULL DEFAULT 'MANUAL',
+    idempotent_key VARCHAR(128) NOT NULL UNIQUE,
+    payload_json JSONB,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    lease_token VARCHAR(64),
+    lease_until TIMESTAMP,
+    result_summary TEXT,
+    error_message VARCHAR(500),
+    finished_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_evo_task_user ON evolution_task(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_evo_task_dispatch ON evolution_task(status, next_attempt_at);
+
+-- 13. 每日复盘与自进化日报表（含 3 道结构化交互自测题，支持幂等刷新）
+CREATE TABLE IF NOT EXISTS daily_review_report (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    report_date DATE NOT NULL,
+    total_sessions INT NOT NULL DEFAULT 0,
+    new_wiki_count INT NOT NULL DEFAULT 0,
+    merged_wiki_count INT NOT NULL DEFAULT 0,
+    blind_spot_hit_count INT NOT NULL DEFAULT 0,
+    gap_resolved_count INT NOT NULL DEFAULT 0,
+    summary_md TEXT NOT NULL,
+    quiz_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, report_date)
+);
+CREATE INDEX IF NOT EXISTS idx_daily_report_user_date ON daily_review_report(user_id, report_date DESC);
 

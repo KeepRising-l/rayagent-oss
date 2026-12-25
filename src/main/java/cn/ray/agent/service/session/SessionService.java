@@ -18,13 +18,25 @@ public class SessionService {
     private final SessionMessageMapper sessionMessageMapper;
 
     public ChatSession createSession(Long userId, String mode, String scopeTag, String title) {
+        return createSession(userId, mode, scopeTag, title, "WEB", null, null);
+    }
+
+    public ChatSession createSession(Long userId, String mode, String scopeTag, String title,
+                                     String sourceChannel, String selectedText, String sourceUrl) {
         String normalizedMode = "kb".equalsIgnoreCase(mode) ? "kb" : "agent";
         String normalizedTitle = (title == null || title.isBlank()) ? "新会话" : truncate(title.trim(), 60);
+        String normalizedChannel = "EXTENSION".equalsIgnoreCase(sourceChannel) ? "EXTENSION" : "WEB";
+        String normalizedSelected = (selectedText == null || selectedText.isBlank()) ? null : truncate(selectedText.trim(), 4000);
+        String normalizedUrl = (sourceUrl == null || sourceUrl.isBlank()) ? null : truncate(sourceUrl.trim(), 1024);
         ChatSession session = ChatSession.builder()
                 .userId(userId)
                 .mode(normalizedMode)
                 .title(normalizedTitle)
                 .scopeTag(scopeTag == null || scopeTag.isBlank() ? "ALL" : scopeTag.trim())
+                .sourceChannel(normalizedChannel)
+                .selectedText(normalizedSelected)
+                .sourceUrl(normalizedUrl)
+                .reviewStatus("PENDING")
                 .status("ACTIVE")
                 .build();
         sessionMessageMapper.insertSession(session);
@@ -32,6 +44,12 @@ public class SessionService {
     }
 
     public ChatSession getOrCreateSession(Long userId, String sessionIdStr, String mode) {
+        return getOrCreateSession(userId, sessionIdStr, mode, null, "WEB", null, null);
+    }
+
+    public ChatSession getOrCreateSession(Long userId, String sessionIdStr, String mode,
+                                          String scopeTag, String sourceChannel,
+                                          String selectedText, String sourceUrl) {
         if (sessionIdStr != null && !sessionIdStr.isBlank()) {
             try {
                 long sessionId = Long.parseLong(sessionIdStr.trim());
@@ -43,7 +61,7 @@ public class SessionService {
                 // 非数字临时会话 ID 自动创建新会话
             }
         }
-        return createSession(userId, mode, "ALL", "新会话");
+        return createSession(userId, mode, scopeTag, "新会话", sourceChannel, selectedText, sourceUrl);
     }
 
     public ChatSession requireSession(Long sessionId, Long userId) {

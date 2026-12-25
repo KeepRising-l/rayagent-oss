@@ -37,4 +37,12 @@ public interface SessionMessageMapper {
     List<ChatMessageEntity> listRecentDoneMessagesBefore(@Param("sessionId") Long sessionId,
                                                          @Param("beforeMessageId") Long beforeMessageId,
                                                          @Param("limit") int limit);
+
+    List<ChatSession> listPendingReviewSessions(@Param("userId") Long userId, @Param("limit") int limit);
+
+    List<Long> listUsersWithPendingReviewSessions(@Param("limit") int limit);
+
+    int updateReviewStatus(@Param("sessionIds") List<Long> sessionIds,
+                           @Param("userId") Long userId,
+                           @Param("reviewStatus") String reviewStatus);
 }

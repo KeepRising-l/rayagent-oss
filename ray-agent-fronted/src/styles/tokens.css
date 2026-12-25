@@ -5,10 +5,11 @@
    ══════════════════════════════════════════════════════════════ */
 
 :root {
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-        "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --font-serif: Georgia, "STZhongsong", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "PingFang SC", serif;
-    --mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, Menlo, "PingFang SC", "Microsoft YaHei";
+    --font: "Inter", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    /* 中文字体避免回退到 Windows 老旧点阵宋体/华文中宋导致与现代圆角 UI 违和 */
+    --font-serif: Georgia, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, Menlo, "PingFang SC", "Microsoft YaHei UI";
 
     /* 动效：克制丝滑，无多余弹跳 */
     --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -17,12 +18,12 @@
     --base: 220ms var(--ease);
     --slow: 340ms var(--ease);
 
-    /* 圆角：建筑感利落刻度 */
+    /* 圆角：Claude 12px 温和圆角刻度 */
     --radius-pill: 999px;
     --radius-sm: 6px;
     --radius-md: 10px;
-    --radius-lg: 14px;
-    --radius-xl: 20px;
+    --radius-lg: 12px;
+    --radius-xl: 18px;
 
     /* 层级 */
     --z-video: 0;
@@ -54,112 +55,114 @@
     --safe-left: env(safe-area-inset-left, 0px);
 }
 
-/* ── light：Claude / Anthropic 暖宣纸编辑浅色（#faf9f5 宣纸 + #f3f1ea 暖麻 + #141413 炭墨 + #d97757 陶土） ── */
+/* ── light：Claude 暖纸书卷（#FAF9F5 暖米纸底 + #F4F1EA 柔和侧栏 + #FFFFFF 浮纸输入卡 + #EFEAE0 用户气泡 + #CC785C 克制陶土） ── */
 [data-theme="light"] {
     --bg: #faf9f5;
-    --bg-2: #f3f1ea;
-    --bg-3: #eae7dd;
-    --sidebar-bg: #f3f1ea;
+    --bg-2: #f2eee6;
+    --bg-3: #e8e2d6;
+    --sidebar-bg: #f4f1ea;
     --panel-bg: #ffffff;
     --input-bg: #ffffff;
-    --hover: rgba(20, 20, 19, 0.045);
-    --active: rgba(20, 20, 19, 0.08);
-    --border: rgba(20, 20, 19, 0.09);
+    --hover: rgba(20, 20, 19, 0.04);
+    --active: rgba(20, 20, 19, 0.07);
+    --border: rgba(20, 20, 19, 0.085);
     --border-2: rgba(20, 20, 19, 0.14);
     --border-strong: rgba(20, 20, 19, 0.24);
     --text: #141413;
-    --text-muted: #4a4945;
-    --text-dim: #7a7770;
+    --text-muted: #55524b;
+    --text-dim: #827d73;
     /* 认证页沿用旧命名；映射到当前主题变量，避免按钮背景失效。 */
     --ink: var(--text);
     --ink-2: var(--text-muted);
     --ink-3: var(--text-dim);
     --panel-bg-2: var(--bg-2);
-    --accent: #d97757;
-    --accent-hover: #c46243;
-    --accent-soft: rgba(217, 119, 87, 0.11);
+    --accent: #cc785c;
+    --accent-hover: #b86549;
+    --accent-soft: rgba(204, 120, 92, 0.11);
     --accent-contrast: #ffffff;
-    --user-bubble: #f0eee6;
-    --code-bg: #f6f4ee;
+    --user-bubble: #efeae0;
+    --code-bg: #f5f2eb;
     --ok: #2c6a4a;
     --warn: #9b5916;
     --danger: #b83b30;
-    --hit: #d97757;
-    --hit-soft: rgba(217, 119, 87, 0.13);
+    --hit: #cc785c;
+    --hit-soft: rgba(204, 120, 92, 0.14);
 
-    /* 克制陶土暖调强调 */
-    --gemini-gradient: linear-gradient(135deg, #d97757 0%, #c46243 100%);
-    --gemini-text-gradient: linear-gradient(90deg, #141413 0%, #d97757 100%);
-    --gemini-sparkle: linear-gradient(135deg, #d97757 0%, #e09a7e 100%);
-    --composer-glow: 0 0 0 1px rgba(217, 119, 87, 0.35), 0 8px 24px rgba(20, 20, 19, 0.06);
+    /* 克制陶土暖调强调，不用科技蓝发光 */
+    --gemini-gradient: linear-gradient(135deg, #cc785c 0%, #b86549 100%);
+    --gemini-text-gradient: linear-gradient(90deg, #141413 0%, #cc785c 100%);
+    --gemini-sparkle: linear-gradient(135deg, #cc785c 0%, #dda08a 100%);
+    --composer-glow: 0 0 0 1px rgba(204, 120, 92, 0.38), 0 4px 16px rgba(20, 20, 19, 0.045);
 
-    --shadow-lv1: 0 1px 2px rgba(20, 20, 19, 0.04);
-    --shadow-lv2: 0 4px 16px rgba(20, 20, 19, 0.06), 0 1px 3px rgba(20, 20, 19, 0.03);
-    --shadow-lv3: 0 16px 40px rgba(20, 20, 19, 0.09), 0 4px 12px rgba(20, 20, 19, 0.04);
+    /* 暖纸色阶 · 轻投影 */
+    --shadow-lv1: 0 1px 2px rgba(20, 20, 19, 0.03);
+    --shadow-lv2: 0 3px 12px rgba(20, 20, 19, 0.05);
+    --shadow-lv3: 0 12px 32px rgba(20, 20, 19, 0.08);
 
-    --glass-bg: rgba(250, 249, 245, 0.80);
-    --glass-bg-strong: rgba(250, 249, 245, 0.92);
+    --glass-bg: rgba(250, 249, 245, 0.86);
+    --glass-bg-strong: rgba(243, 238, 228, 0.94);
     --glass-border: rgba(20, 20, 19, 0.09);
-    --focus-ring: 0 0 0 3px rgba(217, 119, 87, 0.22);
+    --focus-ring: 0 0 0 3px rgba(204, 120, 92, 0.22);
 
     /* 背景柔光 */
-    --glow-1: rgba(217, 119, 87, 0.14);
-    --glow-2: rgba(180, 150, 120, 0.12);
-    --glow-3: rgba(20, 20, 19, 0.05);
+    --glow-1: rgba(204, 120, 92, 0.10);
+    --glow-2: rgba(239, 233, 222, 0.40);
+    --glow-3: rgba(20, 20, 19, 0.03);
     --hero-text: #141413;
-    --hero-sub: #4a4945;
+    --hero-sub: #524f49;
 }
 
-/* ── dark：Claude 暖炭黑（#191816 + #262522 + 陶土 #e08567） ── */
+/* ── dark：Antigravity 右隅微光（#0B0E17 深空子夜蓝黑 + #121726 暮色玻璃 + #7DA2F8 冰蓝微光） ── */
 [data-theme="dark"] {
-    --bg: #191816;
-    --bg-2: #21201d;
-    --bg-3: #2a2925;
-    --sidebar-bg: #1f1e1b;
-    --panel-bg: #262522;
-    --input-bg: #262522;
-    --hover: rgba(242, 240, 234, 0.06);
-    --active: rgba(242, 240, 234, 0.11);
-    --border: rgba(242, 240, 234, 0.09);
-    --border-2: rgba(242, 240, 234, 0.14);
-    --border-strong: rgba(242, 240, 234, 0.24);
-    --text: #f2f0ea;
-    --text-muted: #c2beb4;
-    --text-dim: #8c887f;
+    --bg: #0b0e17;
+    --bg-2: #121726;
+    --bg-3: #1b2236;
+    --sidebar-bg: #0c0f18;
+    --panel-bg: rgba(18, 24, 40, 0.80);
+    --input-bg: rgba(20, 26, 43, 0.86);
+    --hover: rgba(164, 184, 224, 0.075);
+    --active: rgba(125, 162, 248, 0.14);
+    --border: rgba(148, 163, 184, 0.11);
+    --border-2: rgba(148, 163, 184, 0.18);
+    --border-strong: rgba(148, 163, 184, 0.30);
+    --text: #e8ecf5;
+    --text-muted: #9faac1;
+    --text-dim: #6c7892;
     /* 认证页沿用旧命名；映射到当前主题变量，避免按钮背景失效。 */
     --ink: var(--text);
     --ink-2: var(--text-muted);
     --ink-3: var(--text-dim);
     --panel-bg-2: var(--bg-2);
-    --accent: #e08567;
-    --accent-hover: #eb977b;
-    --accent-soft: rgba(224, 133, 103, 0.14);
-    --accent-contrast: #141413;
-    --user-bubble: #2a2925;
-    --code-bg: #201f1c;
-    --ok: #64b386;
-    --warn: #dfa055;
-    --danger: #e57a70;
-    --hit: #e08567;
-    --hit-soft: rgba(224, 133, 103, 0.16);
+    --accent: #7da2f8;
+    --accent-hover: #9bb8ff;
+    --accent-soft: rgba(125, 162, 248, 0.15);
+    --accent-contrast: #080c16;
+    --user-bubble: rgba(28, 35, 54, 0.88);
+    --code-bg: #101524;
+    --ok: #5fd4a3;
+    --warn: #f0b86e;
+    --danger: #f28b82;
+    --hit: #7da2f8;
+    --hit-soft: rgba(125, 162, 248, 0.18);
 
-    --gemini-gradient: linear-gradient(135deg, #e08567 0%, #c46243 100%);
-    --gemini-text-gradient: linear-gradient(90deg, #f2f0ea 0%, #e08567 100%);
-    --gemini-sparkle: linear-gradient(135deg, #e08567 0%, #f0b29c 100%);
-    --composer-glow: 0 0 0 1px rgba(224, 133, 103, 0.42), 0 8px 28px rgba(0, 0, 0, 0.30);
+    --gemini-gradient: linear-gradient(135deg, #7da2f8 0%, #6384e8 100%);
+    --gemini-text-gradient: linear-gradient(90deg, #e8ecf5 0%, #9bb8ff 100%);
+    --gemini-sparkle: linear-gradient(135deg, #7da2f8 0%, #b4ceff 100%);
+    --composer-glow: 0 0 0 1px rgba(125, 162, 248, 0.36), 0 12px 36px rgba(3, 6, 15, 0.58);
 
-    --shadow-lv1: 0 1px 3px rgba(0, 0, 0, 0.32);
-    --shadow-lv2: 0 4px 18px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28);
-    --shadow-lv3: 0 18px 48px rgba(0, 0, 0, 0.60), 0 6px 18px rgba(0, 0, 0, 0.36);
+    --shadow-lv1: 0 1px 4px rgba(3, 6, 15, 0.36);
+    --shadow-lv2: 0 6px 22px rgba(3, 6, 15, 0.48), 0 2px 6px rgba(3, 6, 15, 0.30);
+    --shadow-lv3: 0 20px 54px rgba(2, 5, 13, 0.68), 0 6px 18px rgba(3, 6, 15, 0.42);
 
-    --glass-bg: rgba(31, 30, 27, 0.80);
-    --glass-bg-strong: rgba(31, 30, 27, 0.92);
-    --glass-border: rgba(242, 240, 234, 0.09);
-    --focus-ring: 0 0 0 3px rgba(224, 133, 103, 0.25);
+    --glass-bg: rgba(13, 18, 30, 0.74);
+    --glass-bg-strong: rgba(14, 19, 32, 0.90);
+    --glass-border: rgba(148, 163, 184, 0.15);
+    --focus-ring: 0 0 0 3px rgba(125, 162, 248, 0.28);
 
-    --glow-1: rgba(224, 133, 103, 0.18);
-    --glow-2: rgba(160, 130, 100, 0.12);
-    --glow-3: rgba(0, 0, 0, 0.20);
-    --hero-text: #f2f0ea;
-    --hero-sub: #c2beb4;
+    /* 右隅微光主氛围层 */
+    --glow-1: rgba(110, 152, 255, 0.16);
+    --glow-2: rgba(165, 214, 255, 0.11);
+    --glow-3: rgba(128, 118, 224, 0.10);
+    --hero-text: #e8ecf5;
+    --hero-sub: #9faac1;
 }

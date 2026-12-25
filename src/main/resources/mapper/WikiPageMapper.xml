@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.WikiPageMapper">
+
+    <insert id="insertPage" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO wiki_page (
+            user_id, slug, title, domain, summary, content_md, summary_embedding,
+            links_json, tags_json, version, ask_count, mastery_status,
+            source_doc_ids, source_session_ids, last_asked_at, last_reviewed_at, is_deleted
+        ) VALUES (
+            #{userId}, #{slug}, #{title}, COALESCE(#{domain}, '通用'), COALESCE(#{summary}, ''), COALESCE(#{contentMd}, ''),
+            CAST(#{summaryEmbeddingText} AS vector),
+            CAST(COALESCE(#{linksJson}, '[]') AS jsonb),
+            CAST(COALESCE(#{tagsJson}, '[]') AS jsonb),
+            COALESCE(#{version}, 1),
+            COALESCE(#{askCount}, 1),
+            COALESCE(#{masteryStatus}, 'LEARNING'),
+            CAST(COALESCE(#{sourceDocIds}, '[]') AS jsonb),
+            CAST(COALESCE(#{sourceSessionIds}, '[]') AS jsonb),
+            COALESCE(#{lastAskedAt}, CURRENT_TIMESTAMP),
+            #{lastReviewedAt},
+            FALSE
+        )
+    </insert>
+
+    <select id="findByIdAndUser" resultType="cn.ray.agent.entity.WikiPageEntity">
+        SELECT id, user_id, slug, title, domain, summary, content_md,
+               CAST(links_json AS VARCHAR) AS links_json,
+               CAST(tags_json AS VARCHAR) AS tags_json,
+               version, ask_count, mastery_status,
+               CAST(source_doc_ids AS VARCHAR) AS source_doc_ids,
+               CAST(source_session_ids AS VARCHAR) AS source_session_ids,
+               last_asked_at, last_reviewed_at, is_deleted, created_at, updated_at
+        FROM wiki_page
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = FALSE
+    </select>
+
+    <select id="findByUserAndSlug" resultType="cn.ray.agent.entity.WikiPageEntity">
+        SELECT id, user_id, slug, title, domain, summary, content_md,
+               CAST(links_json AS VARCHAR) AS links_json,
+               CAST(tags_json AS VARCHAR) AS tags_json,
+               version, ask_count, mastery_status,
+               CAST(source_doc_ids AS VARCHAR) AS source_doc_ids,
+               CAST(source_session_ids AS VARCHAR) AS source_session_ids,
+               last_asked_at, last_reviewed_at, is_deleted, created_at, updated_at
+        FROM wiki_page
+        WHERE user_id = #{userId} AND slug = #{slug} AND is_deleted = FALSE
+    </select>
+
+    <select id="listByUser" resultType="cn.ray.agent.entity.WikiPageEntity">
+        SELECT id, user_id, slug, title, domain, summary, content_md,
+               CAST(links_json AS VARCHAR) AS links_json,
+               CAST(tags_json AS VARCHAR) AS tags_json,
+               version, ask_count, mastery_status,
+               CAST(source_doc_ids AS VARCHAR) AS source_doc_ids,
+               CAST(source_session_ids AS VARCHAR) AS source_session_ids,
+               last_asked_at, last_reviewed_at, is_deleted, created_at, updated_at
+        FROM wiki_page
+        WHERE user_id = #{userId} AND is_deleted = FALSE
+          <if test="domain != null and domain != '' and domain != 'ALL'">
+              AND domain = #{domain}
+          </if>
+          <if test="keyword != null and keyword != ''">
+              AND (LOWER(title) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                   OR LOWER(summary) LIKE LOWER(CONCAT('%', #{keyword}, '%'))
+                   OR LOWER(content_md) LIKE LOWER(CONCAT('%', #{keyword}, '%')))
+          </if>
+        <choose>
+            <when test="sortBy == 'ask_count'">
+                ORDER BY ask_count DESC, updated_at DESC, id DESC
+            </when>
+            <otherwise>
+                ORDER BY updated_at DESC, ask_count DESC, id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit}
+    </select>
+
+    <select id="searchByVector" resultType="cn.ray.agent.entity.WikiPageEntity">
+        SELECT id, user_id, slug, title, domain, summary, content_md,
+               CAST(links_json AS VARCHAR) AS links_json,
+               CAST(tags_json AS VARCHAR) AS tags_json,
+               version, ask_count, mastery_status,
+               CAST(source_doc_ids AS VARCHAR) AS source_doc_ids,
+               CAST(source_session_ids AS VARCHAR) AS source_session_ids,
+               last_asked_at, last_reviewed_at, is_deleted, created_at, updated_at,
+               1 - (summary_embedding &lt;=&gt; CAST(#{queryVector} AS vector)) AS similarity
+        FROM wiki_page
+        WHERE user_id = #{userId}
+          AND is_deleted = FALSE
+          AND summary_embedding IS NOT NULL
+        ORDER BY summary_embedding &lt;=&gt; CAST(#{queryVector} AS vector) ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="searchByKeywords" resultType="cn.ray.agent.entity.WikiPageEntity">
+        SELECT id, user_id, slug, title, domain, summary, content_md,
+               CAST(links_json AS VARCHAR) AS links_json,
+               CAST(tags_json AS VARCHAR) AS tags_json,
+               version, ask_count, mastery_status,
+               CAST(source_doc_ids AS VARCHAR) AS source_doc_ids,
+               CAST(source_session_ids AS VARCHAR) AS source_session_ids,
+               last_asked_at, last_reviewed_at, is_deleted, created_at, updated_at
+        FROM wiki_page
+        WHERE user_id = #{userId}
+          AND is_deleted = FALSE
+          <if test="tokens != null and !tokens.isEmpty()">
+              AND (
+              <foreach collection="tokens" item="tok" separator=" OR ">
+                  LOWER(title) LIKE LOWER(CONCAT('%', #{tok}, '%'))
+                  OR LOWER(summary) LIKE LOWER(CONCAT('%', #{tok}, '%'))
+                  OR LOWER(content_md) LIKE LOWER(CONCAT('%', #{tok}, '%'))
+              </foreach>
+              )
+          </if>
+        ORDER BY ask_count DESC, updated_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="updatePageWithCas">
+        UPDATE wiki_page
+        SET title = #{title},
+            domain = COALESCE(#{domain}, domain),
+            summary = COALESCE(#{summary}, summary),
+            content_md = #{contentMd},
+            <if test="summaryEmbeddingText != null">
+                summary_embedding = CAST(#{summaryEmbeddingText} AS vector),
+            </if>
+            <if test="linksJson != null">
+                links_json = CAST(#{linksJson} AS jsonb),
+            </if>
+            <if test="tagsJson != null">
+                tags_json = CAST(#{tagsJson} AS jsonb),
+            </if>
+            <if test="sourceDocIds != null">
+                source_doc_ids = CAST(#{sourceDocIds} AS jsonb),
+            </if>
+            <if test="sourceSessionIds != null">
+                source_session_ids = CAST(#{sourceSessionIds} AS jsonb),
+            </if>
+            ask_count = ask_count + #{askIncrement},
+            version = version + 1,
+            last_reviewed_at = CURRENT_TIMESTAMP,
+            <if test="askIncrement &gt; 0">
+                last_asked_at = CURRENT_TIMESTAMP,
+            </if>
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND version = #{expectedVersion}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="patchUserMetadata">
+        UPDATE wiki_page
+        SET
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="domain != null and domain != ''">domain = #{domain},</if>
+            <if test="contentMd != null">content_md = #{contentMd},</if>
+            <if test="masteryStatus != null and masteryStatus != ''">mastery_status = #{masteryStatus},</if>
+            version = version + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = FALSE
+    </update>
+
+    <update id="softDelete">
+        UPDATE wiki_page
+        SET is_deleted = TRUE, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="incrementAskCount">
+        UPDATE wiki_page
+        SET ask_count = ask_count + 1, last_asked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = FALSE
+    </update>
+
+</mapper>

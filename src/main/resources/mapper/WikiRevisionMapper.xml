@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.ray.agent.mapper.WikiRevisionMapper">
+
+    <insert id="insertRevision" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO wiki_revision (
+            user_id, page_id, base_version, target_version, trigger_type, action,
+            proposed_title, proposed_summary, proposed_content,
+            previous_title, previous_summary, previous_content,
+            diff_summary, conflict_note, source_ref_json, status
+        ) VALUES (
+            #{userId}, #{pageId}, COALESCE(#{baseVersion}, 0), COALESCE(#{targetVersion}, 1),
+            #{triggerType}, #{action},
+            #{proposedTitle}, COALESCE(#{proposedSummary}, ''), COALESCE(#{proposedContent}, ''),
+            #{previousTitle}, #{previousSummary}, #{previousContent},
+            COALESCE(#{diffSummary}, ''), #{conflictNote},
+            CAST(COALESCE(#{sourceRefJson}, '{}') AS jsonb),
+            COALESCE(#{status}, 'PENDING')
+        )
+    </insert>
+
+    <select id="findByIdAndUser" resultType="cn.ray.agent.entity.WikiRevisionEntity">
+        SELECT id, user_id, page_id, base_version, target_version, trigger_type, action,
+               proposed_title, proposed_summary, proposed_content,
+               previous_title, previous_summary, previous_content,
+               diff_summary, conflict_note,
+               CAST(source_ref_json AS VARCHAR) AS source_ref_json,
+               status, created_at, updated_at
+        FROM wiki_revision
+        WHERE id = #{id} AND user_id = #{userId}
+    </select>
+
+    <select id="listByUser" resultType="cn.ray.agent.entity.WikiRevisionEntity">
+        SELECT id, user_id, page_id, base_version, target_version, trigger_type, action,
+               proposed_title, proposed_summary, proposed_content,
+               previous_title, previous_summary, previous_content,
+               diff_summary, conflict_note,
+               CAST(source_ref_json AS VARCHAR) AS source_ref_json,
+               status, created_at, updated_at
+        FROM wiki_revision
+        WHERE user_id = #{userId}
+          <if test="pageId != null">
+              AND page_id = #{pageId}
+          </if>
+          <if test="status != null and status != '' and status != 'ALL'">
+              AND status = #{status}
+          </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE wiki_revision
+        SET status = #{status},
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="targetVersion != null">target_version = #{targetVersion},</if>
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+</mapper>

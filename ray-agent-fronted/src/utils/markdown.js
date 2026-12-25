@@ -95,15 +95,20 @@ function renderCode({ text, lang }, deferHtml = false) {
   const requestedLanguage = String(lang || '').trim().split(/\s+/)[0].toLowerCase()
   const { value, language } = highlight(text, requestedLanguage)
   const label = escapeHtml(language || 'text')
-  if (['html', 'htm'].includes(requestedLanguage)) {
+  if (['html', 'htm', 'svg'].includes(requestedLanguage)) {
+    const isSvg = requestedLanguage === 'svg'
+    const previewSource = isSvg
+      ? `<style>html,body{margin:0;padding:16px;min-height:100%;display:grid;place-items:center;background:#fff;box-sizing:border-box}svg{max-width:100%;height:auto;display:block}</style>${text}`
+      : text
+    const titleLabel = isSvg ? 'SVG' : 'HTML'
     const stage = deferHtml
-      ? '<p class="artifact-pending" role="status">正在生成网页，完成后自动展示…</p>'
-      : `<iframe title="内嵌 HTML 预览" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy" srcdoc="${escapeHtml(buildPreviewDocument(text))}"></iframe>`
+      ? `<p class="artifact-pending" role="status">正在生成${isSvg ? '图像' : '网页'}，完成后自动展示…</p>`
+      : `<iframe title="内嵌 ${titleLabel} 预览" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy" srcdoc="${escapeHtml(buildPreviewDocument(previewSource))}"></iframe>`
     return '<div class="code-block html-artifact">' +
-      '<div class="code-head"><span class="artifact-label"><span aria-hidden="true">&lt;/&gt;</span> HTML</span>' +
-      '<span class="code-actions"><button type="button" class="artifact-reload" aria-label="重新运行 HTML" title="重新运行">↻</button>' +
+      `<div class="code-head"><span class="artifact-label"><span aria-hidden="true">&lt;/&gt;</span> ${titleLabel}</span>` +
+      `<span class="code-actions"><button type="button" class="artifact-reload" aria-label="重新运行 ${titleLabel}" title="重新运行">↻</button>` +
       '<button type="button" class="code-copy" aria-label="复制代码">复制</button>' +
-      '<button type="button" class="artifact-toggle" aria-label="查看 HTML 代码" aria-pressed="false" title="代码">&lt;/&gt;</button></span></div>' +
+      `<button type="button" class="artifact-toggle" aria-label="查看 ${titleLabel} 代码" aria-pressed="false" title="代码">&lt;/&gt;</button></span></div>` +
       `<div class="artifact-stage">${stage}</div>` +
       `<pre class="code-body artifact-source" hidden><code class="hljs language-${label}">${value}</code></pre></div>`
   }
